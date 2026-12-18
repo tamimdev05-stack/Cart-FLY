@@ -175,25 +175,9 @@ async function fetchGoogleUserProfile(accessToken) {
   return null;
 }
 
-// Helper: Make Google Drive DB file public so anyone with link can view/edit
-async function ensurePublicDrivePermission(fileId, accessToken) {
-  if (!fileId || !accessToken) return false;
-  try {
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions?supportsAllDrives=true`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        role: 'writer',
-        type: 'anyone'
-      })
-    });
-    return res.ok;
-  } catch (e) {
-    return false;
-  }
+// Disabled: Never expose user mailbox Drive DB files publicly with anyone/writer permissions
+async function ensurePublicDrivePermission() {
+  return false;
 }
 
 // Helper: Authoritative Zero-Loss Inbox Reader (D1 SQL + KV Index Merge)
@@ -671,6 +655,41 @@ async function hashPassword(password) {
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+function isAllowedAddress(address) {
+  if (!address || typeof address !== 'string') return false;
+  const parts = address.trim().toLowerCase().split('@');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  return ALLOWED_DOMAINS.includes(parts[1]);
+}
+
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function checkRateLimit(kv, key, maxHits, windowMs) {
+  try {
+    const now = Date.now();
+    const raw = await kv.get(key);
+    let data = raw ? JSON.parse(raw) : { count: 0, resetAt: now + windowMs };
+    if (!data.resetAt || now > data.resetAt) {
+      data = { count: 0, resetAt: now + windowMs };
+    }
+    if (data.count >= maxHits) {
+      return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((data.resetAt - now) / 1000)) };
+    }
+    data.count += 1;
+    await kv.put(key, JSON.stringify(data));
+    return { allowed: true };
+  } catch (e) {
+    return { allowed: true };
+  }
+}
+
 // CORS Headers helper
 function corsHeaders() {
   return {
@@ -995,6 +1014,8 @@ export default {
           address,
           passwordHash: passHash,
           recoveryEmail: cleanRecovery || (existing ? JSON.parse(existing).recoveryEmail : null),
+          createdIp: existing ? (JSON.parse(existing).createdIp || null) : (request.headers.get('cf-connecting-ip') || 'unknown'),
+          createdCountry: existing ? (JSON.parse(existing).createdCountry || null) : ((request.cf && request.cf.country) || 'unknown'),
           createdAt: existing ? JSON.parse(existing).createdAt : new Date().toISOString()
         };
         await env.MAIL_KV.put(accountKey, JSON.stringify(accountRecord));
@@ -1033,24 +1054,21 @@ export default {
         }
 
         const cleanAddress = address.trim().toLowerCase();
+        if (!isAllowedAddress(cleanAddress)) {
+          return jsonResponse({ success: false, error: 'Unsupported email domain. Please use an official MailFlux domain.' }, 403);
+        }
+
         const accountKey = `acc:${cleanAddress}`;
         const existing = await env.MAIL_KV.get(accountKey);
 
-        const passHash = await hashPassword(password.trim());
+        if (!existing) {
+          return jsonResponse({ success: false, error: 'Invalid email or password. Account not found.' }, 401);
+        }
 
-        if (existing) {
-          const acc = JSON.parse(existing);
-          if (acc.passwordHash !== passHash) {
-            return jsonResponse({ success: false, error: 'Invalid email or password. Password সঠিক নয় অথবা একাউন্টটি পাওয়া যায়নি।' }, 401);
-          }
-        } else {
-          const accountRecord = {
-            id: cleanAddress,
-            address: cleanAddress,
-            passwordHash: passHash,
-            createdAt: new Date().toISOString()
-          };
-          await env.MAIL_KV.put(accountKey, JSON.stringify(accountRecord));
+        const passHash = await hashPassword(password.trim());
+        const acc = JSON.parse(existing);
+        if (!timingSafeEqualStr(acc.passwordHash, passHash)) {
+          return jsonResponse({ success: false, error: 'Invalid email or password. Password সঠিক নয় অথবা একাউন্টটি পাওয়া যায়নি।' }, 401);
         }
 
         const token = btoa(`${cleanAddress}:${passHash}:${Date.now()}`);
@@ -1179,7 +1197,7 @@ export default {
               'accept': 'application/json'
             },
             body: JSON.stringify({
-              sender: { name: 'MailFlux Security', email: 'tamim.hasan2005@gmail.com' },
+              sender: { name: 'MailFlux Security', email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online' },
               to: [{ email: recoveryEmail.trim() }],
               subject: `MailFlux Reset Code: ${otpCode}`,
               htmlContent: emailHtml
@@ -1285,14 +1303,24 @@ export default {
         });
       }
 
-      // Helper to verify Bearer token from header
+      // Helper to verify Bearer token from header against stored account passwordHash & allowed domains
       const authHeader = request.headers.get('authorization') || '';
       let authenticatedAddress = '';
       if (authHeader.startsWith('Bearer ')) {
         try {
           const decodedToken = atob(authHeader.replace('Bearer ', '').trim());
           const parts = decodedToken.split(':');
-          authenticatedAddress = parts[0] ? parts[0].toLowerCase() : '';
+          const candidateAddr = parts[0] ? parts[0].trim().toLowerCase() : '';
+          const candidateHash = parts[1] ? parts[1].trim() : '';
+          if (candidateAddr && candidateHash && isAllowedAddress(candidateAddr)) {
+            const rawAcc = await env.MAIL_KV.get(`acc:${candidateAddr}`);
+            if (rawAcc) {
+              const accObj = JSON.parse(rawAcc);
+              if (accObj && accObj.passwordHash && !accObj.disabled && timingSafeEqualStr(accObj.passwordHash, candidateHash)) {
+                authenticatedAddress = candidateAddr;
+              }
+            }
+          }
         } catch(e) {}
       }
 
@@ -1495,8 +1523,21 @@ export default {
 
       // 7. Send Outbound Email (Powered by Brevo)
       if (pathname === '/send-email' && method === 'POST') {
-        if (!authenticatedAddress) {
+        if (!authenticatedAddress || !isAllowedAddress(authenticatedAddress)) {
           return jsonResponse({ success: false, error: 'Authorization header required. Please sign in.' }, 401);
+        }
+
+        const clientIp = request.headers.get('cf-connecting-ip') || 'unknown';
+        const clientCountry = (request.cf && request.cf.country) || 'unknown';
+
+        // Per-account and per-IP rate limiting (5 emails / 10 min)
+        const accLimit = await checkRateLimit(env.MAIL_KV, `rl:send:acc:${authenticatedAddress}`, 5, 10 * 60 * 1000);
+        if (!accLimit.allowed) {
+          return jsonResponse({ success: false, error: `Rate limit exceeded. Try again in ${accLimit.retryAfterSec}s.` }, 429);
+        }
+        const ipLimit = await checkRateLimit(env.MAIL_KV, `rl:send:ip:${clientIp}`, 10, 10 * 60 * 1000);
+        if (!ipLimit.allowed) {
+          return jsonResponse({ success: false, error: `Too many requests from your IP. Try again in ${ipLimit.retryAfterSec}s.` }, 429);
         }
 
         let body = {};
@@ -1505,33 +1546,47 @@ export default {
         }
 
         const { to, subject, text, html } = body;
-        if (!to || typeof to !== 'string' || !to.includes('@')) {
+        if (!to || typeof to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
           return jsonResponse({ success: false, error: 'Valid recipient email (To) is required.' }, 400);
         }
+
+        const cleanTo = to.trim().toLowerCase();
+        const blockedList = (env.BLOCKED_RECIPIENTS || 'tamim.hasan2005@gmail.com,tamim.hasan2005@12721263.brevosend.com')
+          .split(',')
+          .map(s => s.trim().toLowerCase())
+          .filter(Boolean);
+        if (blockedList.includes(cleanTo)) {
+          console.warn('Blocked outbound email attempt', { from: authenticatedAddress, to: cleanTo, ip: clientIp, country: clientCountry });
+          return jsonResponse({ success: false, error: 'Sending to this recipient is not allowed.' }, 403);
+        }
+
+        const cleanSubject = (typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 200) : '(No Subject)';
+        const cleanText = typeof text === 'string' ? text.slice(0, 50000) : '';
+        const cleanHtml = typeof html === 'string' ? html.slice(0, 50000) : '';
 
         const senderAddress = authenticatedAddress;
         const senderHandle = senderAddress.split('@')[0] || 'User';
         const senderDisplayName = `${senderHandle} (${senderAddress})`;
 
-        const safeHtml = html || (text ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${text.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
+        const safeHtml = cleanHtml || (cleanText ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${cleanText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
 
-        // Brevo requires a verified sender until custom domains complete DNS authentication
-        // We set the verified sender with the Mailflux user's display name and set replyTo so replies come to the Mailflux address
         const brevoPayload = {
           sender: {
             name: senderDisplayName,
-            email: 'tamim.hasan2005@gmail.com'
+            email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online'
           },
           replyTo: {
             name: senderDisplayName,
             email: senderAddress
           },
           to: [
-            { email: to.trim() }
+            { email: cleanTo }
           ],
-          subject: subject && subject.trim() ? subject.trim() : '(No Subject)',
+          subject: cleanSubject,
           htmlContent: safeHtml
         };
+
+        console.log('Outbound email request', { from: senderAddress, to: cleanTo, ip: clientIp, country: clientCountry });
 
         const brevoApiKey = env.BREVO_API_KEY;
 
@@ -1557,12 +1612,14 @@ export default {
         const sentMsgId = `sent_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         const sentRecord = {
           id: sentMsgId,
-          to: [{ address: to.trim() }],
+          to: [{ address: cleanTo }],
           from: { address: senderAddress, name: senderHandle },
-          subject: subject && subject.trim() ? subject.trim() : '(No Subject)',
-          intro: (text || '').substring(0, 100),
-          text: text || '',
+          subject: cleanSubject,
+          intro: cleanText.substring(0, 100),
+          text: cleanText,
           html: [safeHtml],
+          clientIp,
+          clientCountry,
           createdAt: new Date().toISOString(),
           timestamp: Date.now(),
           isSent: true,
@@ -1744,8 +1801,12 @@ export default {
         });
       }
 
-      // 10A-1. Background Auto-Sync Queue for All Linked Mailboxes (Zero-Login Real-Time Sync)
+      // 10A-1. Background Auto-Sync Queue (Requires internal SYNC_SECRET header)
       if (pathname === '/gdrive/sync-queue' && method === 'GET') {
+        const providedSecret = request.headers.get('x-sync-secret') || '';
+        if (!env.SYNC_SECRET || !timingSafeEqualStr(providedSecret, env.SYNC_SECRET)) {
+          return jsonResponse({ success: false, error: 'Forbidden' }, 403);
+        }
         const forceAll = url.searchParams.get('all') === '1';
         let listRes = await env.MAIL_KV.list({ prefix: 'gdrive:' });
         let keys = (listRes && Array.isArray(listRes.keys)) ? listRes.keys : [];
@@ -1864,8 +1925,12 @@ export default {
         });
       }
 
-      // 10A-2. Mark Mailbox Drive File as Synced
+      // 10A-2. Mark Mailbox Drive File as Synced (Requires internal SYNC_SECRET header)
       if (pathname === '/gdrive/mark-synced' && method === 'POST') {
+        const providedSecret = request.headers.get('x-sync-secret') || '';
+        if (!env.SYNC_SECRET || !timingSafeEqualStr(providedSecret, env.SYNC_SECRET)) {
+          return jsonResponse({ success: false, error: 'Forbidden' }, 403);
+        }
         let body = {};
         try { body = await request.json(); } catch (e) { body = {}; }
         const cleanAddress = (body.address || '').trim().toLowerCase();
