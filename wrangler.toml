@@ -21,3 +21,6 @@ crons = ["0 3 * * *"]
 [[r2_buckets]]
 binding = "MAIL_R2"
 bucket_name = "mailflux-bodies"
+
+[[send_email]]
+name = "EMAIL"

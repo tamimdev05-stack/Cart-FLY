@@ -1185,13 +1185,12 @@ export default {
         const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
         await env.MAIL_KV.put(`otp:${cleanAddress}`, otpCode, { expirationTtl: 600 });
 
-        // Send OTP via Brevo
+        // Send OTP via native Cloudflare Email Sending (fallback to Brevo)
         try {
-          const brevoApiKey = env.BREVO_API_KEY;
           const emailHtml = `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #0b0f19; color: #ffffff; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1);">
               <div style="text-align: center; margin-bottom: 24px;">
-                <h1 style="font-size: 24px; font-weight: 800; margin: 0; background: linear-gradient(135deg, #3B82F6, #8B5CF6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">MailFlux</h1>
+                <h1 style="font-size: 24px; font-weight: 800; margin: 0; color: #60a5fa;">MailFlux</h1>
                 <p style="font-size: 13px; color: #94a3b8; margin-top: 4px;">Password Recovery Request</p>
               </div>
               <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
@@ -1199,27 +1198,45 @@ export default {
                 <div style="font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #60a5fa; margin: 18px 0; font-family: monospace;">${otpCode}</div>
                 <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">This code will expire in 10 minutes. If you did not request this, please ignore this email.</p>
               </div>
-              <p style="font-size: 12px; color: #475569; text-align: center; margin: 0;">MailFlux Permanent Cloud Mailbox &bull; Security Center</p>
+              <p style="font-size: 12px; color: #475569; text-align: center; margin: 0;">MailFlux Cloud Mailbox &bull; Security Center</p>
             </div>
           `;
 
-          const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-            method: 'POST',
-            headers: {
-              'api-key': brevoApiKey,
-              'content-type': 'application/json',
-              'accept': 'application/json'
-            },
-            body: JSON.stringify({
-              sender: { name: 'MailFlux Security', email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online' },
-              to: [{ email: recoveryEmail.trim() }],
-              subject: `MailFlux Reset Code: ${otpCode}`,
-              htmlContent: emailHtml
-            })
-          });
+          let otpSent = false;
+          if (env.EMAIL && typeof env.EMAIL.send === 'function') {
+            try {
+              await env.EMAIL.send({
+                from: { email: 'security@mailflux.online', name: 'MailFlux Security' },
+                to: recoveryEmail.trim(),
+                subject: `MailFlux Reset Code: ${otpCode}`,
+                text: `Your MailFlux password reset code for ${cleanAddress} is: ${otpCode}\n\nThis code expires in 10 minutes.`,
+                html: emailHtml
+              });
+              otpSent = true;
+            } catch (cfOtpErr) {
+              console.warn('CF Email OTP failed, trying Brevo:', cfOtpErr && cfOtpErr.message);
+            }
+          }
 
-          if (!brevoRes.ok) {
-            console.warn('Brevo OTP send failed:', await brevoRes.text());
+          if (!otpSent && env.BREVO_API_KEY) {
+            const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+              method: 'POST',
+              headers: {
+                'api-key': env.BREVO_API_KEY,
+                'content-type': 'application/json',
+                'accept': 'application/json'
+              },
+              body: JSON.stringify({
+                sender: { name: 'MailFlux Security', email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online' },
+                to: [{ email: recoveryEmail.trim() }],
+                subject: `MailFlux Reset Code: ${otpCode}`,
+                htmlContent: emailHtml
+              })
+            });
+
+            if (!brevoRes.ok) {
+              console.warn('Brevo OTP send failed:', await brevoRes.text());
+            }
           }
         } catch(mailErr) {
           console.error('Failed to send OTP email:', mailErr);
@@ -1614,24 +1631,52 @@ export default {
 
         console.log('Outbound email request', { from: senderAddress, to: cleanTo, ip: clientIp, country: clientCountry });
 
-        const brevoApiKey = env.BREVO_API_KEY;
+        let sentProvider = null;
+        let sendErrorMsg = '';
 
-        const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'api-key': brevoApiKey,
-            'content-type': 'application/json',
-            'accept': 'application/json'
-          },
-          body: JSON.stringify(brevoPayload)
-        });
+        // 1. Primary: Native Cloudflare Email Sending binding (authenticated @mailflux.online / @freelancingaid.online)
+        if (env.EMAIL && typeof env.EMAIL.send === 'function') {
+          try {
+            await env.EMAIL.send({
+              from: { email: senderAddress, name: senderHandle },
+              to: cleanTo,
+              replyTo: senderAddress,
+              subject: cleanSubject,
+              text: cleanText || cleanSubject,
+              html: safeHtml
+            });
+            sentProvider = 'cloudflare';
+          } catch (cfErr) {
+            sendErrorMsg = (cfErr && (cfErr.message || cfErr.code)) || 'Cloudflare Email Sending failed';
+            console.warn('CF Email Sending failed, attempting Brevo fallback:', cfErr && cfErr.code, sendErrorMsg);
+          }
+        }
 
-        const brevoData = await brevoRes.json().catch(() => ({}));
-        if (!brevoRes.ok) {
+        // 2. Fallback: Brevo API (only if CF binding unavailable/rejected and BREVO_API_KEY is configured)
+        if (!sentProvider && env.BREVO_API_KEY) {
+          const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+              'api-key': env.BREVO_API_KEY,
+              'content-type': 'application/json',
+              'accept': 'application/json'
+            },
+            body: JSON.stringify(brevoPayload)
+          });
+
+          const brevoData = await brevoRes.json().catch(() => ({}));
+          if (brevoRes.ok) {
+            sentProvider = 'brevo';
+          } else {
+            sendErrorMsg = brevoData.message || sendErrorMsg || 'Failed to deliver message';
+          }
+        }
+
+        if (!sentProvider) {
           return jsonResponse({
             success: false,
-            error: brevoData.message || 'Failed to deliver message via Brevo'
-          }, brevoRes.status);
+            error: sendErrorMsg || 'Outbound email provider is not configured.'
+          }, 502);
         }
 
         // Store sent message in KV
