@@ -1594,11 +1594,15 @@ export default {
         }
 
         const cleanTo = to.trim().toLowerCase();
+        const ownerMailboxes = (env.OWNER_MAILBOXES || 'tamim@mailflux.online,tamim1@mailflux.online,tamim.hasan2005@mailflux.online')
+          .split(',')
+          .map(s => s.trim().toLowerCase())
+          .filter(Boolean);
         const blockedList = (env.BLOCKED_RECIPIENTS || 'tamim.hasan2005@gmail.com,tamim.hasan2005@12721263.brevosend.com')
           .split(',')
           .map(s => s.trim().toLowerCase())
           .filter(Boolean);
-        if (blockedList.includes(cleanTo)) {
+        if (blockedList.includes(cleanTo) && !ownerMailboxes.includes(authenticatedAddress)) {
           console.warn('Blocked outbound email attempt', { from: authenticatedAddress, to: cleanTo, ip: clientIp, country: clientCountry });
           return jsonResponse({ success: false, error: 'Sending to this recipient is not allowed.' }, 403);
         }
