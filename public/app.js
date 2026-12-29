@@ -1664,16 +1664,20 @@ async function loadMessage(id) {
   readerPlaceholder.classList.add('hidden');
   readerPane.classList.remove('hidden');
 
-  // Check 24-hour local storage first for instant rendering without waiting
-  const cachedMsg = loadCachedMessageBody(currentAccount.address, id);
+  // Check local cache or in-memory Sent list first for instant rendering without waiting
+  const cachedMsg = loadCachedMessageBody(currentAccount.address, id) || sentMessages.find(m => m.id === id && (m.html || m.text));
   if (cachedMsg) {
     renderMessageDetails(cachedMsg);
   } else {
     readerSubject.textContent = 'Loading message...';
     senderName.textContent = '...';
     senderEmail.textContent = '';
+    senderAvatar.textContent = '…';
     recipientAddress.textContent = currentAccount.address;
     messageDate.textContent = '...';
+    if (emailFrame) emailFrame.src = 'about:blank';
+    if (textPreviewBody) textPreviewBody.textContent = 'Loading message content...';
+    if (sourcePreviewBody) sourcePreviewBody.textContent = '';
   }
 
   try {
@@ -1684,14 +1688,21 @@ async function loadMessage(id) {
     if (!data.success) throw new Error(data.error);
 
     const msg = data.message;
-    // Persist full message to 24h local storage
+    // Persist full message to local cache
     saveCachedMessageBody(currentAccount.address, id, msg);
-    renderMessageDetails(msg);
+    if (activeMessageId === id) {
+      renderMessageDetails(msg);
+    }
 
   } catch(err) {
-    if (!cachedMsg) {
+    if (!cachedMsg && activeMessageId === id) {
       readerSubject.textContent = 'Error loading message';
-      textPreviewBody.textContent = err.message;
+      const errMsg = escapeHtml(err.message || 'Unable to load message content.');
+      if (textPreviewBody) textPreviewBody.textContent = err.message || 'Unable to load message content.';
+      if (emailFrame) {
+        const errHtml = `<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:40px;color:#475569;text-align:center;"><h3 style="color:#0f172a;margin:0 0 8px;">Message unavailable</h3><p style="margin:0;font-size:14px;">${errMsg}</p></body></html>`;
+        emailFrame.src = URL.createObjectURL(new Blob([errHtml], { type: 'text/html; charset=utf-8' }));
+      }
     }
   }
 }

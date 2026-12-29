@@ -1698,12 +1698,60 @@ export default {
         };
 
         try {
-          await env.MAIL_KV.put(`body:${sentMsgId}`, JSON.stringify(sentRecord), { expirationTtl: 86400 * 30 });
+          let storedSentInR2 = false;
+          if (env.MAIL_R2) {
+            try {
+              await env.MAIL_R2.put(`bodies/${sentMsgId}.json`, JSON.stringify({
+                text: cleanText,
+                html: [safeHtml]
+              }), { httpMetadata: { contentType: 'application/json' } });
+              storedSentInR2 = true;
+            } catch (r2Err) {}
+          }
+
+          let storedSentInD1 = false;
+          if (env.MAIL_DB) {
+            try {
+              await env.MAIL_DB.prepare(
+                'INSERT OR REPLACE INTO messages (id, recipient, folder, from_json, to_json, subject, intro, text_body, html_json, raw_mime, seen, created_at, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)'
+              ).bind(
+                sentMsgId,
+                authenticatedAddress,
+                'sent',
+                JSON.stringify(sentRecord.from),
+                JSON.stringify(sentRecord.to),
+                sentRecord.subject,
+                sentRecord.intro,
+                storedSentInR2 ? '' : cleanText,
+                storedSentInR2 ? '[]' : JSON.stringify([safeHtml]),
+                '',
+                sentRecord.createdAt,
+                sentRecord.timestamp
+              ).run();
+              storedSentInD1 = true;
+            } catch (d1Err) {}
+          }
+
+          if (!storedSentInD1 && !storedSentInR2) {
+            await env.MAIL_KV.put(`body:${sentMsgId}`, JSON.stringify(sentRecord), { expirationTtl: 86400 * 60 });
+          }
+
+          const sentMeta = {
+            id: sentMsgId,
+            to: sentRecord.to,
+            from: sentRecord.from,
+            subject: sentRecord.subject,
+            intro: sentRecord.intro,
+            createdAt: sentRecord.createdAt,
+            timestamp: sentRecord.timestamp,
+            isSent: true,
+            seen: true
+          };
           const sentKey = `sent:${authenticatedAddress}`;
           let currentSent = [];
           const rawSent = await env.MAIL_KV.get(sentKey);
           if (rawSent) currentSent = JSON.parse(rawSent);
-          currentSent = [sentRecord, ...currentSent.filter(m => m.id !== sentMsgId)].slice(0, 100);
+          currentSent = [sentMeta, ...currentSent.filter(m => m.id !== sentMsgId)].slice(0, 100);
           await env.MAIL_KV.put(sentKey, JSON.stringify(currentSent));
 
           // If recipient is a Mailflux/freelancingaid mailbox, deposit directly into recipient's inbox
