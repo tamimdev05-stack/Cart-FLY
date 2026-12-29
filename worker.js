@@ -1636,12 +1636,13 @@ export default {
         console.log('Outbound email request', { from: senderAddress, to: cleanTo, ip: clientIp, country: clientCountry });
 
         let sentProvider = null;
+        let providerMessageId = '';
         let sendErrorMsg = '';
 
         // 1. Primary: Native Cloudflare Email Sending binding (authenticated @mailflux.online / @freelancingaid.online)
         if (env.EMAIL && typeof env.EMAIL.send === 'function') {
           try {
-            await env.EMAIL.send({
+            const cfResult = await env.EMAIL.send({
               from: { email: senderAddress, name: senderHandle },
               to: cleanTo,
               replyTo: senderAddress,
@@ -1649,6 +1650,7 @@ export default {
               text: cleanText || cleanSubject,
               html: safeHtml
             });
+            providerMessageId = (cfResult && cfResult.messageId) || '';
             sentProvider = 'cloudflare';
           } catch (cfErr) {
             sendErrorMsg = (cfErr && (cfErr.message || cfErr.code)) || 'Cloudflare Email Sending failed';
@@ -1670,6 +1672,7 @@ export default {
 
           const brevoData = await brevoRes.json().catch(() => ({}));
           if (brevoRes.ok) {
+            providerMessageId = brevoData.messageId || '';
             sentProvider = 'brevo';
           } else {
             sendErrorMsg = brevoData.message || sendErrorMsg || 'Failed to deliver message';
@@ -1792,7 +1795,8 @@ export default {
 
         return jsonResponse({
           success: true,
-          messageId: brevoData.messageId || 'sent',
+          provider: sentProvider,
+          messageId: providerMessageId || sentMsgId,
           message: 'Email delivered successfully!',
           sentRecord
         });
