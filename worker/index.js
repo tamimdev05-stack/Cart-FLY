@@ -851,7 +851,20 @@ export default {
         }
       }
 
-      // 2. Store in D1 SQL messages table (single authoritative copy — no duplicate body:* in kv_store)
+      // 2. Store email body in R2 (10GB free tier when MAIL_R2 is bound) or D1 SQL messages table
+      let storedBodyInR2 = false;
+      if (env.MAIL_R2) {
+        try {
+          await env.MAIL_R2.put(`bodies/${msgId}.json`, JSON.stringify({
+            text: parsed.text || '',
+            html: parsed.html || []
+          }), { httpMetadata: { contentType: 'application/json' } });
+          storedBodyInR2 = true;
+        } catch (r2Err) {
+          console.warn('R2 body put notice:', r2Err);
+        }
+      }
+
       let storedInD1 = false;
       for (const rcpt of targetRecipients) {
         if (env.MAIL_DB) {
@@ -866,8 +879,8 @@ export default {
               JSON.stringify(parsed.to),
               metadata.subject,
               metadata.intro,
-              parsed.text || '',
-              JSON.stringify(parsed.html || []),
+              storedBodyInR2 ? '' : (parsed.text || ''),
+              storedBodyInR2 ? '[]' : JSON.stringify(parsed.html || []),
               parsed.raw || '',
               parsed.createdAt,
               timestamp
@@ -879,9 +892,9 @@ export default {
         }
 
         // Only write fallback body:* to KV if D1 insert failed or D1 is unavailable
-        if (!storedInD1) {
+        if (!storedInD1 && !storedBodyInR2) {
           try {
-            await env.MAIL_KV.put(`body:${msgId}`, JSON.stringify({ ...parsed, raw: '' }), { expirationTtl: 86400 * 365 });
+            await env.MAIL_KV.put(`body:${msgId}`, JSON.stringify({ ...parsed, raw: '' }), { expirationTtl: 86400 * 60 });
           } catch (bodyErr) {}
         }
 
@@ -1391,6 +1404,18 @@ export default {
             const rawMsg = await env.MAIL_KV.get(bodyKey);
             if (!rawMsg) return jsonResponse({ success: false, error: 'Message content not found' }, 404);
             message = JSON.parse(rawMsg);
+          }
+
+          // Hydrate body from R2 (10GB storage) if MAIL_R2 is bound and D1 holds metadata only
+          if (env.MAIL_R2 && (!message.html || message.html.length === 0) && !message.text) {
+            try {
+              const r2Obj = await env.MAIL_R2.get(`bodies/${id}.json`);
+              if (r2Obj) {
+                const r2Body = await r2Obj.json();
+                if (r2Body.html) message.html = r2Body.html;
+                if (r2Body.text) message.text = r2Body.text;
+              }
+            } catch (r2ReadErr) {}
           }
 
           // On-the-fly PostalMime fallback for emails previously stored as raw/unparsed text
@@ -2027,6 +2052,67 @@ export default {
 
     } catch(err) {
       return jsonResponse({ success: false, error: err.message }, 500);
+    }
+  },
+
+  // -------------------------------------------------------------
+  // 3. DAILY 60-DAY AUTO-CLEANUP CRON HANDLER
+  // -------------------------------------------------------------
+  async scheduled(event, rawEnv, ctx) {
+    const env = createSmartEnv(rawEnv);
+    const RETENTION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
+    const cutoffTs = Date.now() - RETENTION_MS;
+    const rlCutoffTs = Date.now() - (24 * 60 * 60 * 1000); // 1 day for rate limit keys
+
+    try {
+      if (env.MAIL_DB) {
+        // 1. Delete R2 objects for expired messages if MAIL_R2 is bound
+        if (env.MAIL_R2) {
+          try {
+            const oldRows = await env.MAIL_DB.prepare(
+              'SELECT id FROM messages WHERE timestamp < ? LIMIT 500'
+            ).bind(cutoffTs).all();
+            const oldIds = (oldRows && Array.isArray(oldRows.results)) ? oldRows.results.map(r => r.id) : [];
+            for (const oldId of oldIds) {
+              await env.MAIL_R2.delete(`bodies/${oldId}.json`).catch(() => {});
+            }
+          } catch (e) {}
+        }
+
+        // 2. Delete messages older than 60 days from D1
+        const delMsgs = await env.MAIL_DB.prepare(
+          'DELETE FROM messages WHERE timestamp < ?'
+        ).bind(cutoffTs).run();
+
+        // 3. Clean expired body:* and rate-limit keys from kv_store
+        await env.MAIL_DB.prepare(
+          "DELETE FROM kv_store WHERE (k LIKE 'body:%' AND updated_at < ?) OR (k LIKE 'rl:%' AND updated_at < ?)"
+        ).bind(cutoffTs, rlCutoffTs).run();
+
+        // 4. Trim 60+ day old items from inbox:* and sent:* lists
+        const listRows = await env.MAIL_DB.prepare(
+          "SELECT k, v FROM kv_store WHERE k LIKE 'inbox:%' OR k LIKE 'sent:%' LIMIT 300"
+        ).all();
+        for (const row of (listRows?.results || [])) {
+          try {
+            const arr = JSON.parse(row.v || '[]');
+            if (!Array.isArray(arr) || arr.length === 0) continue;
+            const filtered = arr.filter(m => {
+              const t = m.timestamp || (m.createdAt ? new Date(m.createdAt).getTime() : Date.now());
+              return t >= cutoffTs;
+            });
+            if (filtered.length !== arr.length) {
+              await env.MAIL_DB.prepare(
+                'UPDATE kv_store SET v = ?, updated_at = ? WHERE k = ?'
+              ).bind(JSON.stringify(filtered), Date.now(), row.k).run();
+            }
+          } catch (e) {}
+        }
+
+        console.log('60-day auto-cleanup completed:', { deletedMessages: delMsgs?.meta?.changes || 0, cutoffIso: new Date(cutoffTs).toISOString() });
+      }
+    } catch (err) {
+      console.error('Scheduled cleanup error:', err.message);
     }
   }
 };

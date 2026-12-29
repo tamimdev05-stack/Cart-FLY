@@ -1889,15 +1889,13 @@ async function checkGoogleDriveStatus() {
   currentAccount.gdriveLinked = isLinked;
   updateStorageWidget(mailboxStorageData, isLinked);
 
-  // If already linked, NEVER show the mandatory modal
-  if (!isLinked) {
-    showMandatoryGDriveModal();
-  } else {
-    if (gdriveModal) {
-      gdriveModal.classList.add('hidden');
-      gdriveModal.style.display = 'none';
-    }
-    // Auto-update Google Drive database on session load
+  // Google Drive is optional — never block users with a mandatory popup on login
+  if (gdriveModal) {
+    gdriveModal.classList.add('hidden');
+    gdriveModal.style.display = 'none';
+  }
+  if (isLinked) {
+    // Auto-update Google Drive backup on session load if user opted in
     syncMailboxToGoogleDrive();
   }
 }

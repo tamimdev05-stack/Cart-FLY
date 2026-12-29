@@ -14,3 +14,11 @@ id = "005d3816b99648a6822050f9bb2fe526"
 binding = "MAIL_DB"
 database_name = "mailflux-db"
 database_id = "fa88ce72-ce89-470c-a7a0-63ea0dee636f"
+
+[triggers]
+crons = ["0 3 * * *"]
+
+# Uncomment after enabling R2 in Cloudflare Dashboard (10 GB free):
+# [[r2_buckets]]
+# binding = "MAIL_R2"
+# bucket_name = "mailflux-bodies"
