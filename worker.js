@@ -793,6 +793,7 @@ export default {
 
       const intro = (textBody || htmlBody.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().substring(0, 120);
 
+      const hasParsedBody = !!(htmlBody || textBody);
       const parsed = {
         id: msgId,
         subject,
@@ -807,7 +808,7 @@ export default {
         text: textBody,
         html: htmlBody ? [htmlBody] : [],
         seen: false,
-        raw: rawText.length > 300000 ? rawText.slice(0, 300000) : rawText
+        raw: hasParsedBody ? '' : (rawText.length > 32000 ? rawText.slice(0, 32000) : rawText)
       };
 
       const metadata = {
@@ -821,16 +822,7 @@ export default {
         timestamp
       };
 
-      // 1. Store full body in KV by ID (Persistent 60MB Mailbox Database)
-      try {
-        await env.MAIL_KV.put(`body:${msgId}`, JSON.stringify(parsed), { expirationTtl: 86400 * 365 });
-      } catch (bodyErr) {
-        // Fallback without raw if message is huge
-        const compactParsed = { ...parsed, raw: '' };
-        await env.MAIL_KV.put(`body:${msgId}`, JSON.stringify(compactParsed), { expirationTtl: 86400 * 365 }).catch(() => {});
-      }
-
-      // 2. Identify all recipient mailboxes for this email (To, CC, BCC, Envelope, Forwarded headers, Plus-Addressing)
+      // 1. Identify all recipient mailboxes for this email (To, CC, BCC, Envelope, Forwarded headers, Plus-Addressing)
       const targetRecipients = new Set();
       const addRecipientCandidate = (addr) => {
         const cl = extractCleanEmail(addr);
@@ -859,7 +851,8 @@ export default {
         }
       }
 
-      // 3. Atomically store in D1 SQL messages table AND update inbox list for each recipient (100% immune to KV PoP race conditions & KV daily write limits)
+      // 2. Store in D1 SQL messages table (single authoritative copy — no duplicate body:* in kv_store)
+      let storedInD1 = false;
       for (const rcpt of targetRecipients) {
         if (env.MAIL_DB) {
           try {
@@ -879,9 +872,17 @@ export default {
               parsed.createdAt,
               timestamp
             ).run();
+            storedInD1 = true;
           } catch (d1Err) {
             console.warn('D1 message insert notice:', d1Err);
           }
+        }
+
+        // Only write fallback body:* to KV if D1 insert failed or D1 is unavailable
+        if (!storedInD1) {
+          try {
+            await env.MAIL_KV.put(`body:${msgId}`, JSON.stringify({ ...parsed, raw: '' }), { expirationTtl: 86400 * 365 });
+          } catch (bodyErr) {}
         }
 
         // Merge with authoritative inbox
