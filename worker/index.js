@@ -1014,23 +1014,37 @@ export default {
         const address = `${cleanUsername}@${chosenDomain}`.toLowerCase();
         const accountKey = `acc:${address}`;
         const existing = await env.MAIL_KV.get(accountKey);
-        const passHash = await hashPassword(password.trim());
 
+        // Strictly reject duplicate registration — even with the same password (must use Sign in)
         if (existing) {
-          const accData = JSON.parse(existing);
-          if (accData.passwordHash !== passHash) {
-            return jsonResponse({ success: false, error: 'This username is already taken. Please choose another username or sign in with your password.' }, 400);
+          return jsonResponse({
+            success: false,
+            error: 'An account with this username already exists. Please use Sign in instead.'
+          }, 409);
+        }
+
+        // Prevent creating the same username on any other official domain too
+        for (const otherDom of ALLOWED_DOMAINS) {
+          if (otherDom === chosenDomain) continue;
+          const otherExisting = await env.MAIL_KV.get(`acc:${cleanUsername}@${otherDom}`);
+          if (otherExisting) {
+            return jsonResponse({
+              success: false,
+              error: `The username "${cleanUsername}" is already taken. Please choose a different username or sign in.`
+            }, 409);
           }
         }
+
+        const passHash = await hashPassword(password.trim());
 
         const accountRecord = {
           id: address,
           address,
           passwordHash: passHash,
-          recoveryEmail: cleanRecovery || (existing ? JSON.parse(existing).recoveryEmail : null),
-          createdIp: existing ? (JSON.parse(existing).createdIp || null) : (request.headers.get('cf-connecting-ip') || 'unknown'),
-          createdCountry: existing ? (JSON.parse(existing).createdCountry || null) : ((request.cf && request.cf.country) || 'unknown'),
-          createdAt: existing ? JSON.parse(existing).createdAt : new Date().toISOString()
+          recoveryEmail: cleanRecovery || null,
+          createdIp: request.headers.get('cf-connecting-ip') || 'unknown',
+          createdCountry: (request.cf && request.cf.country) || 'unknown',
+          createdAt: new Date().toISOString()
         };
         await env.MAIL_KV.put(accountKey, JSON.stringify(accountRecord));
 
