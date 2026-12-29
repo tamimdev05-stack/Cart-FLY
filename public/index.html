@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mailflux — Permanent & Secure Cloud Inboxes</title>
-  <meta name="description" content="Mailflux provides 100% permanent, secure cloud email service on official custom domains with private mailboxes, secure password protection, Google Drive sync, and instant real-time message sync. Your emails never expire.">
+  <title>Mailflux — Fast & Secure Cloud Inboxes</title>
+  <meta name="description" content="Mailflux provides fast, private cloud email mailboxes on official custom domains with password protection, 10 GB cloud storage, 60-day auto-retention, and instant real-time message sync.">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#0d0f17">
   <link rel="canonical" href="https://mailflux.online/">
@@ -13,15 +13,15 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mailflux.online/">
   <meta property="og:site_name" content="MailFlux">
-  <meta property="og:title" content="Mailflux — Permanent & Secure Cloud Inboxes">
-  <meta property="og:description" content="100% permanent, secure cloud email service on official custom domains with private mailboxes, secure password protection, Google Drive sync, and instant message sync. Never expires.">
+  <meta property="og:title" content="Mailflux — Fast & Secure Cloud Inboxes">
+  <meta property="og:description" content="Fast, private cloud email mailboxes on official custom domains with password protection, 10 GB cloud storage, 60-day auto-retention, and instant message sync.">
   <meta property="og:image" content="https://mailflux.online/logo.png">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:url" content="https://mailflux.online/">
-  <meta name="twitter:title" content="Mailflux — Permanent & Secure Cloud Inboxes">
-  <meta name="twitter:description" content="100% permanent, secure cloud email service on official custom domains with private mailboxes, secure password protection, and Google Drive sync.">
+  <meta name="twitter:title" content="Mailflux — Fast & Secure Cloud Inboxes">
+  <meta name="twitter:description" content="Fast, private cloud email mailboxes on official custom domains with password protection, 10 GB cloud storage, and real-time sync.">
   <meta name="twitter:image" content="https://mailflux.online/logo.png">
 
   <!-- Multi-Resolution Favicon Ecosystem -->
@@ -44,7 +44,7 @@
     "url": "https://mailflux.online/",
     "applicationCategory": "CommunicationApplication",
     "operatingSystem": "All",
-    "description": "Mailflux provides 100% permanent, secure cloud email service on official domains with private mailboxes, secure password protection, Google Drive synchronization, and instant real-time message sync. Your emails never expire.",
+    "description": "Mailflux provides fast, private cloud email mailboxes on official custom domains with password protection, 10 GB cloud storage, 60-day auto-retention, and instant real-time message sync.",
     "logo": "https://mailflux.online/logo.png",
     "offers": {
       "@type": "Offer",
@@ -57,8 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5.7">
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="style.css?v=5.8">
   <script>
     (function() {
       try {
@@ -157,24 +156,8 @@
               </button>
             </div>
 
-            <!-- 2. Unified Account Integrations & Security Card -->
+            <!-- 2. Unified Account Security Card -->
             <div class="dropdown-settings-card">
-              <!-- Drive Integration Row -->
-              <div class="dropdown-setting-row" id="dropdownGdriveChip">
-                <div class="setting-row-left">
-                  <span class="setting-icon-box drive-ico">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                    </svg>
-                  </span>
-                  <div class="setting-texts">
-                    <span class="chip-label">Drive:</span>
-                    <span id="dropdownGdriveEmail" class="chip-email">Not Connected</span>
-                  </div>
-                </div>
-                <a id="dropdownDriveViewLink" class="btn-setting-action" target="_blank" rel="noopener noreferrer" style="display: none;" title="Open database in Google Drive">View ↗</a>
-              </div>
-
               <!-- Recovery Email Row -->
               <div class="dropdown-setting-row" id="dropdownRecoveryChip">
                 <div class="setting-row-left">
@@ -413,17 +396,17 @@
 
           <!-- Message List -->
           <div id="messagesContainer" class="messages-container"></div>
-          <!-- SIDEBAR STORAGE & GDRIVE STATUS BAR -->
-          <div class="sidebar-storage-widget" id="sidebarStorageWidget" title="Google Drive 60 MB Mailbox Database">
+          <!-- SIDEBAR CLOUD STORAGE STATUS BAR -->
+          <div class="sidebar-storage-widget" id="sidebarStorageWidget" title="Cloud storage with automatic 60-day message retention">
             <div class="storage-widget-header">
               <div class="storage-info-left">
-                <svg class="gdrive-mini-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                <svg class="cloud-mini-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
                 </svg>
-                <span class="storage-label">Drive Storage</span>
-                <span class="status-pulse-dot" id="gdrivePulseDot" title="Drive Active"></span>
+                <span class="storage-label">Cloud Storage</span>
+                <span class="retention-pill" title="Messages are automatically cleaned after 60 days">60d</span>
               </div>
-              <span id="storageUsedText" class="storage-fraction">0 KB / 60 MB</span>
+              <span id="storageUsedText" class="storage-fraction">0 KB / 10 GB</span>
             </div>
             <div class="storage-track">
               <div id="storageProgressBar" class="storage-fill" style="width: 2%;"></div>
@@ -463,13 +446,26 @@
                   </button>
                   <h1 id="readerSubject">Subject</h1>
                 </div>
-                <button id="btnDeleteMessage" class="btn-delete-msg" title="Delete message">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                  </svg>
-                  <span>Delete</span>
-                </button>
+                <div class="reader-action-bar">
+                  <div class="reader-view-switch" role="group" aria-label="Message view format">
+                    <button type="button" id="btnViewHtml" class="view-switch-btn active" title="Formatted HTML view">HTML</button>
+                    <button type="button" id="btnViewText" class="view-switch-btn" title="Plain text view">Text</button>
+                  </div>
+                  <button type="button" id="btnReplyMessage" class="btn-reader-action" title="Reply to sender">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="9 17 4 12 9 7"></polyline>
+                      <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
+                    </svg>
+                    <span>Reply</span>
+                  </button>
+                  <button type="button" id="btnDeleteMessage" class="btn-delete-msg" title="Delete message">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                    <span>Delete</span>
+                  </button>
+                </div>
               </div>
 
               <div class="reader-sender-box">
@@ -481,18 +477,17 @@
                   </div>
                   <div class="recipient-line">
                     <span>To: <span id="recipientAddress">user@domain.com</span></span>
-                    <span class="dot-separator">·</span>
-                    <span id="messageDate">Time</span>
                   </div>
                 </div>
+                <div class="reader-meta-date" id="messageDate">Time</div>
               </div>
-
-              <div class="reader-tabs" style="display: none !important;"></div>
             </div>
 
             <div class="reader-body">
               <div id="panePreview" class="body-pane active">
-                <iframe id="emailFrame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-scripts" title="Email content"></iframe>
+                <div class="email-sheet-wrap">
+                  <iframe id="emailFrame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-scripts" title="Email content"></iframe>
+                </div>
               </div>
               <div id="paneText" class="body-pane">
                 <pre id="textPreviewBody"></pre>
@@ -715,70 +710,7 @@
     </div>
   </div>
 
-  <!-- GOOGLE DRIVE SYNC MODAL (APPLE LIQUID GLASS) -->
-  <div id="gdriveModal" class="modal-overlay hidden">
-    <div class="modal-card glass-modal gdrive-modal-card">
-      <div class="modal-glow-top"></div>
-      
-      <div class="modal-header gdrive-modal-header">
-        <div class="modal-header-text">
-          <h3>Link Google Drive</h3>
-          <p class="modal-subhead">60 MB persistent cloud database</p>
-        </div>
-        <button type="button" id="gdriveCloseBtn" class="btn-close-modal" aria-label="Close" title="Close">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <div class="modal-content gdrive-modal-content">
-        <div class="gdrive-hero-visual">
-          <div class="gdrive-glass-icon">
-            <svg width="44" height="40" viewBox="0 0 87.3 78" xmlns="http://www.w3.org/2000/svg">
-              <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
-              <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44c-.8 1.4-1.2 2.95-1.2 4.5h27.5z" fill="#00ac47"/>
-              <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/>
-              <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
-              <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
-              <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
-            </svg>
-          </div>
-          <div class="gdrive-mailbox-pill">
-            <span class="pill-dot"></span>
-            <span id="gdriveMailboxAddress">address@mailflux.online</span>
-          </div>
-        </div>
-
-        <p class="gdrive-concise-desc">
-          Connect your Google account once to activate 60 MB dedicated storage. Emails are automatically backed up and synced in real time.
-        </p>
-
-        <div class="gdrive-actions-wrap">
-          <button type="button" id="btnConnectGoogleDrive" class="btn-apple-google">
-            <svg class="google-icon" width="18" height="18" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.36 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
-            </svg>
-            <span id="btnConnectGoogleDriveText">Connect with Google</span>
-          </button>
-          <div class="gdrive-footnote">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <span>One-time setup • Data saved privately in your Google Drive</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  
-  <!-- PASSWORD RECOVERY MODAL (APPLE LIQUID GLASS) -->
+  <!-- PASSWORD RECOVERY MODAL -->
   <div id="recoveryModal" class="modal-overlay hidden">
     <div class="modal-card glass-modal recovery-modal-card">
       <div class="modal-glow-top"></div>
@@ -786,7 +718,7 @@
       <div class="modal-header">
         <div class="modal-header-text">
           <h3>Password Recovery</h3>
-          <p class="modal-subhead">Reset access via your linked Google / Recovery account</p>
+          <p class="modal-subhead">Reset access using your recovery email</p>
         </div>
         <button type="button" id="recoveryCloseBtn" class="btn-close-modal" aria-label="Close" title="Close">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -824,37 +756,24 @@
             <div class="rec-acc-icon">🛡️</div>
             <div class="rec-acc-info">
               <span class="rec-acc-label">Linked Recovery Account</span>
-              <strong id="recMaskedEmail" class="rec-acc-email">t***5@gmail.com</strong>
+              <strong id="recMaskedEmail" class="rec-acc-email">u***r@example.com</strong>
             </div>
           </div>
 
           <div class="rec-method-options">
-            <!-- Option A: Google 1-Click Verification -->
-            <button type="button" id="btnRecVerifyGoogle" class="btn-rec-google">
-              <svg class="google-icon" width="18" height="18" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.36 24 12 24z"/>
-                <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
-                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
-              </svg>
-              <span>Instant 1-Click Reset with Google</span>
-            </button>
-
-            <div class="rec-divider"><span>OR</span></div>
-
-            <!-- Option B: Send 6-Digit OTP via Brevo -->
+            <!-- Send 6-Digit Verification Code -->
             <button type="button" id="btnRecSendOtp" class="btn-rec-otp">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="5" width="18" height="14" rx="2"/>
                 <polyline points="3 7 12 13 21 7"/>
               </svg>
-              <span id="btnRecSendOtpText">Send 6-Digit Code to Gmail</span>
+              <span id="btnRecSendOtpText">Send 6-Digit Verification Code</span>
             </button>
           </div>
 
           <!-- OTP Input Section (Visible after clicking Send Code) -->
           <div id="recOtpSection" class="rec-otp-section hidden">
-            <p class="rec-step-desc">Enter the 6-digit verification code sent to your Gmail:</p>
+            <p class="rec-step-desc">Enter the 6-digit verification code sent to your recovery email:</p>
             <div class="input-field-group">
               <input type="text" id="recOtpInput" class="otp-input-field" placeholder="123456" maxlength="6" inputmode="numeric" />
             </div>
@@ -930,6 +849,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=5.7"></script>
+  <script src="app.js?v=5.8"></script>
 </body>
 </html>

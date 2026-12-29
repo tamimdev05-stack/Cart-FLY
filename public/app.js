@@ -103,9 +103,17 @@ const recipientAddress = document.getElementById('recipientAddress');
 const messageDate = document.getElementById('messageDate');
 
 const emailFrame = document.getElementById('emailFrame');
+const panePreview = document.getElementById('panePreview');
+const paneText = document.getElementById('paneText');
+const btnViewHtml = document.getElementById('btnViewHtml');
+const btnViewText = document.getElementById('btnViewText');
+const btnReplyMessage = document.getElementById('btnReplyMessage');
 const textPreviewBody = document.getElementById('textPreviewBody');
 const sourcePreviewBody = document.getElementById('sourcePreviewBody');
 const toastEl = document.getElementById('toast');
+let activeLoadedMessage = null;
+let syncIntervalId = null;
+let isPassRevealed = false;
 
 // Modal Elements
 const authModal = document.getElementById('authModal');
@@ -135,27 +143,10 @@ const composeSubjectInput = document.getElementById('composeSubjectInput');
 const composeBodyInput = document.getElementById('composeBodyInput');
 const composeSubmitBtn = document.getElementById('composeSubmitBtn');
 
-// Google Drive & 60 MB Storage Elements
-const gdriveModal = document.getElementById('gdriveModal');
-const gdriveCloseBtn = document.getElementById('gdriveCloseBtn');
-const gdriveMailboxAddress = document.getElementById('gdriveMailboxAddress');
-const btnConnectGoogleDrive = document.getElementById('btnConnectGoogleDrive');
-const btnConnectGoogleDriveText = document.getElementById('btnConnectGoogleDriveText');
-const gdrivePermissionAlert = document.getElementById('gdrivePermissionAlert');
-
+// Cloud Storage Elements (10 GB R2 Pool · 60-day retention)
 const sidebarStorageWidget = document.getElementById('sidebarStorageWidget');
 const storageUsedText = document.getElementById('storageUsedText');
 const storageProgressBar = document.getElementById('storageProgressBar');
-const gdrivePulseDot = document.getElementById('gdrivePulseDot');
-const gdriveStatusPill = document.getElementById('gdriveStatusPill');
-const gdriveStatusText = document.getElementById('gdriveStatusText');
-const storageLinkedAccount = document.getElementById('storageLinkedAccount');
-const storageLinkedEmail = document.getElementById('storageLinkedEmail');
-const dropdownGdriveChip = document.getElementById('dropdownGdriveChip');
-const dropdownGdriveEmail = document.getElementById('dropdownGdriveEmail');
-const btnSyncDrive = document.getElementById('btnSyncDrive');
-const btnOpenDriveFile = document.getElementById('btnOpenDriveFile');
-const dropdownDriveViewLink = document.getElementById('dropdownDriveViewLink');
 
 // Initialization
 window.addEventListener('DOMContentLoaded', () => {
@@ -203,52 +194,99 @@ function setupEventHandlers() {
 
 
   // Dropdown Copy Email
-  dropdownCopyEmailBtn.addEventListener('click', () => {
-    if (!currentAccount) return;
-    navigator.clipboard.writeText(currentAccount.address);
-    dropdownCopyEmailText.innerText = 'Copied!';
-    showToast('Email address copied!');
-    setTimeout(() => dropdownCopyEmailText.innerText = 'Copy Email Address', 2000);
-  });
+  if (dropdownCopyEmailBtn) {
+    dropdownCopyEmailBtn.addEventListener('click', () => {
+      if (!currentAccount) return;
+      navigator.clipboard.writeText(currentAccount.address);
+      if (dropdownCopyEmailText) dropdownCopyEmailText.innerText = 'Copied!';
+      showToast('Email address copied!');
+      setTimeout(() => {
+        if (dropdownCopyEmailText) dropdownCopyEmailText.innerText = 'Copy';
+      }, 1800);
+    });
+  }
 
   // Dropdown Password Show/Hide
-  let isPassRevealed = false;
-  dropdownTogglePassBtn.addEventListener('click', () => {
-    if (!currentAccount) return;
-    isPassRevealed = !isPassRevealed;
-    if (isPassRevealed) {
-      dropdownPasswordText.textContent = currentAccount.password;
-      dropdownPasswordText.classList.remove('pwd-masked');
-      dropdownTogglePassBtn.textContent = 'Hide';
-    } else {
-      dropdownPasswordText.textContent = '••••••••••••';
-      dropdownPasswordText.classList.add('pwd-masked');
-      dropdownTogglePassBtn.textContent = 'Show';
-    }
-  });
+  if (dropdownTogglePassBtn) {
+    dropdownTogglePassBtn.addEventListener('click', () => {
+      if (!currentAccount) return;
+      isPassRevealed = !isPassRevealed;
+      if (isPassRevealed) {
+        dropdownPasswordText.textContent = currentAccount.password || '';
+        dropdownPasswordText.classList.remove('pwd-masked');
+        dropdownTogglePassBtn.textContent = 'Hide';
+      } else {
+        dropdownPasswordText.textContent = '••••••••••••';
+        dropdownPasswordText.classList.add('pwd-masked');
+        dropdownTogglePassBtn.textContent = 'Show';
+      }
+    });
+  }
 
   // Dropdown Copy Password
-  dropdownCopyPassBtn.addEventListener('click', () => {
-    if (!currentAccount) return;
-    navigator.clipboard.writeText(currentAccount.password);
-    showToast('Password copied to clipboard!');
-  });
+  if (dropdownCopyPassBtn) {
+    dropdownCopyPassBtn.addEventListener('click', () => {
+      if (!currentAccount) return;
+      navigator.clipboard.writeText(currentAccount.password || '');
+      showToast('Password copied to clipboard!');
+    });
+  }
 
   // Dropdown Menu Actions
-  dropdownCreateNewBtn.addEventListener('click', () => {
-    toggleProfileDropdown(false);
-    openModal('create');
-  });
+  if (dropdownCreateNewBtn) {
+    dropdownCreateNewBtn.addEventListener('click', () => {
+      toggleProfileDropdown(false);
+      openModal('create');
+    });
+  }
 
-  dropdownLoginOtherBtn.addEventListener('click', () => {
-    toggleProfileDropdown(false);
-    openModal('login');
-  });
+  if (dropdownLoginOtherBtn) {
+    dropdownLoginOtherBtn.addEventListener('click', () => {
+      toggleProfileDropdown(false);
+      openModal('login');
+    });
+  }
 
-  dropdownSignOutBtn.addEventListener('click', () => {
-    toggleProfileDropdown(false);
-    signOut();
-  });
+  if (dropdownSignOutBtn) {
+    dropdownSignOutBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleProfileDropdown(false);
+      signOut();
+    });
+  }
+
+  // Reader View Switcher (HTML vs Plain Text)
+  if (btnViewHtml && btnViewText) {
+    btnViewHtml.addEventListener('click', () => setReaderViewMode('html'));
+    btnViewText.addEventListener('click', () => setReaderViewMode('text'));
+  }
+
+  // Reply Button in Reader Pane
+  if (btnReplyMessage) {
+    btnReplyMessage.addEventListener('click', () => {
+      if (!currentAccount || !activeLoadedMessage) return;
+      const fromAddr = activeLoadedMessage.from?.address || '';
+      const rawSubj = activeLoadedMessage.subject || '';
+      const replySubj = /^re:/i.test(rawSubj) ? rawSubj : `Re: ${rawSubj}`;
+      const quoted = (activeLoadedMessage.text || '').split('\n').slice(0, 12).map(l => '> ' + l).join('\n');
+      const sentTime = activeLoadedMessage.createdAt ? new Date(activeLoadedMessage.createdAt).toLocaleString() : '';
+
+      if (composeFromAddress) composeFromAddress.textContent = currentAccount.address;
+      if (composeToInput) composeToInput.value = fromAddr;
+      if (composeSubjectInput) composeSubjectInput.value = replySubj;
+      if (composeBodyInput) {
+        composeBodyInput.value = `\n\n--- On ${sentTime}, ${fromAddr} wrote ---\n${quoted}`;
+      }
+      if (composeModal) composeModal.classList.remove('hidden');
+      setTimeout(() => {
+        if (composeBodyInput) {
+          composeBodyInput.focus();
+          composeBodyInput.setSelectionRange(0, 0);
+        }
+      }, 100);
+    });
+  }
 
   // Nav Auth Buttons
   if (navSignInBtn) navSignInBtn.addEventListener('click', () => {
@@ -574,7 +612,6 @@ function setupEventHandlers() {
         if (currentFolder === 'sent') {
           renderMessagesList(getSearchQuery());
         }
-        syncMailboxToGoogleDrive(true);
       } catch (err) {
         console.error('Send mail error:', err);
         showToast(err.message || 'Error delivering email');
@@ -591,40 +628,15 @@ function setupEventHandlers() {
     });
   }
 
-  // Google Drive Connection & Sync Handlers
-  if (btnConnectGoogleDrive) {
-    btnConnectGoogleDrive.addEventListener('click', connectGoogleDriveAccount);
-  }
-
-  if (gdriveCloseBtn) {
-    gdriveCloseBtn.addEventListener('click', () => {
-      if (gdriveModal) {
-        gdriveModal.classList.add('hidden');
-        gdriveModal.style.display = 'none';
-      }
-    });
-  }
-
-  if (btnSyncDrive) {
-    btnSyncDrive.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await triggerDriveSync();
-    });
-  }
-
-  if (sidebarStorageWidget) {
-    sidebarStorageWidget.style.cursor = 'pointer';
-    sidebarStorageWidget.addEventListener('click', async (e) => {
-      if (e.target && (e.target.id === 'btnOpenDriveFile' || e.target.closest('#btnOpenDriveFile'))) return;
-      if (e.target && (e.target.id === 'btnSyncDrive' || e.target.closest('#btnSyncDrive'))) return;
-
-      if (currentAccount && (currentAccount.gdriveLinked || gdriveLinkedState || currentAccount.driveFileId)) {
-        await triggerDriveSync();
-      } else {
-        showMandatoryGDriveModal();
-      }
-    });
-  }
+  // Global Escape key closes dropdown & modals
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      toggleProfileDropdown(false);
+      if (authModal && !authModal.classList.contains('hidden')) authModal.classList.add('hidden');
+      if (recoveryModal && !recoveryModal.classList.contains('hidden')) closeRecoveryModal();
+      if (setRecoveryModal && !setRecoveryModal.classList.contains('hidden')) closeSetRecoveryModal();
+    }
+  });
 }
 
 function toggleProfileDropdown(open) {
@@ -719,6 +731,7 @@ function renderActiveSession() {
   if (loggedOutButtons) loggedOutButtons.classList.add('hidden');
 
   // Dropdown Details
+  isPassRevealed = false;
   if (dropdownAvatar) dropdownAvatar.textContent = initial;
   if (dropdownEmail) dropdownEmail.textContent = currentAccount.address;
   if (dropdownPasswordText) {
@@ -726,24 +739,6 @@ function renderActiveSession() {
     dropdownPasswordText.classList.add('pwd-masked');
   }
   if (dropdownTogglePassBtn) dropdownTogglePassBtn.textContent = 'Show';
-
-  // Drive Status in Dropdown (Immediate 0ms render from stored session)
-  const isStoredDriveLinked = !!(gdriveLinkedState || (currentAccount && (currentAccount.gdriveLinked || currentAccount.driveFileId)));
-  if (dropdownGdriveEmail) {
-    dropdownGdriveEmail.textContent = isStoredDriveLinked ? 'Connected' : 'Not Connected';
-    dropdownGdriveEmail.style.color = isStoredDriveLinked ? '#34d399' : '#94a3b8';
-    dropdownGdriveEmail.style.fontWeight = '600';
-    dropdownGdriveEmail.title = isStoredDriveLinked ? 'Google Drive Cloud Storage Connected' : 'Google Drive not connected';
-  }
-  if (dropdownDriveViewLink) {
-    const driveLink = (currentAccount && currentAccount.webViewLink) ? currentAccount.webViewLink : (currentAccount && currentAccount.driveFileId ? `https://drive.google.com/file/d/${currentAccount.driveFileId}/view` : 'https://drive.google.com');
-    if (isStoredDriveLinked) {
-      dropdownDriveViewLink.href = driveLink;
-      dropdownDriveViewLink.style.display = 'inline-flex';
-    } else {
-      dropdownDriveViewLink.style.display = 'none';
-    }
-  }
 
   const dropdownRecoveryEmail = document.getElementById('dropdownRecoveryEmail');
   const btnEditRecoveryEmail = document.getElementById('btnEditRecoveryEmail');
@@ -763,18 +758,22 @@ function renderActiveSession() {
 
   renderRecentAccounts();
 
-  // Restore 24-hour local cached messages instantly
+  // Restore local cached messages instantly
   const cachedMsgs = loadCachedMessages(currentAccount.address);
   if (cachedMsgs && cachedMsgs.length > 0) {
     messages = cachedMsgs;
     renderMessagesList(getSearchQuery());
   } else {
     messages = [];
+    if (messagesContainer) messagesContainer.innerHTML = '';
+    if (typeof updateUnreadCountBadge === 'function') updateUnreadCountBadge();
   }
 
   activeMessageId = null;
+  activeLoadedMessage = null;
   if (readerPane) readerPane.classList.add('hidden');
   if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+  setReaderViewMode('html');
 
   currentFolder = 'inbox';
   if (tabInbox) tabInbox.classList.add('active');
@@ -782,15 +781,47 @@ function renderActiveSession() {
 
   fetchMessages();
   fetchSentMessages();
-  checkGoogleDriveStatus();
+  updateCloudStorageWidget();
+}
+
+function startSyncLoop() {
+  stopSyncLoop();
+  syncIntervalId = setInterval(() => {
+    if (currentAccount && currentAccount.token && document.visibilityState === 'visible') {
+      fetchMessages();
+    }
+  }, 15000);
+}
+
+function stopSyncLoop() {
+  if (syncIntervalId) {
+    clearInterval(syncIntervalId);
+    syncIntervalId = null;
+  }
 }
 
 function renderLoggedOutView() {
-  document.documentElement.classList.remove('has-session');
   stopSyncLoop();
+  document.documentElement.classList.remove('has-session');
+  document.body.classList.remove('mobile-viewing-message');
+
   currentAccount = null;
+  messages = [];
   sentMessages = [];
-  localStorage.removeItem('mailtm_current_account');
+  activeMessageId = null;
+  activeLoadedMessage = null;
+  currentFolder = 'inbox';
+  isPassRevealed = false;
+
+  try {
+    localStorage.removeItem('mailtm_current_account');
+  } catch (e) {}
+
+  toggleProfileDropdown(false);
+  if (authModal) authModal.classList.add('hidden');
+  if (composeModal) composeModal.classList.add('hidden');
+  if (recoveryModal) recoveryModal.classList.add('hidden');
+  if (setRecoveryModal) setRecoveryModal.classList.add('hidden');
 
   if (profileContainer) profileContainer.classList.add('hidden');
   if (loggedOutButtons) loggedOutButtons.classList.remove('hidden');
@@ -798,7 +829,23 @@ function renderLoggedOutView() {
   if (topSearchInput) topSearchInput.value = '';
   if (topSearchClearBtn) topSearchClearBtn.classList.add('hidden');
   if (filterMessagesInput) filterMessagesInput.value = '';
-  if (sentBadge) sentBadge.classList.add('hidden');
+  if (messagesContainer) messagesContainer.innerHTML = '';
+  if (unreadBadge) {
+    unreadBadge.textContent = '0';
+    unreadBadge.classList.add('hidden');
+  }
+  if (sentBadge) {
+    sentBadge.textContent = '0';
+    sentBadge.classList.add('hidden');
+  }
+  if (readerPane) readerPane.classList.add('hidden');
+  if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+  if (emailFrame) emailFrame.src = 'about:blank';
+  if (dropdownPasswordText) {
+    dropdownPasswordText.textContent = '••••••••••••';
+    dropdownPasswordText.classList.add('pwd-masked');
+  }
+  if (dropdownTogglePassBtn) dropdownTogglePassBtn.textContent = 'Show';
 
   if (mandatoryAuthView) mandatoryAuthView.classList.remove('hidden');
   if (inboxWorkspace) inboxWorkspace.classList.add('hidden');
@@ -811,8 +858,15 @@ function renderLoggedOutView() {
 }
 
 function signOut() {
+  try {
+    localStorage.removeItem('mailtm_current_account');
+  } catch (e) {}
   renderLoggedOutView();
-  showToast('Signed out of Mailflux');
+  if (location.hash !== '#signin') {
+    history.replaceState(null, '', '#signin');
+  }
+  if (siPass) siPass.value = '';
+  showToast('Signed out of MailFlux');
 }
 
 function setupLandingUserAuth() {
@@ -1235,11 +1289,12 @@ function renderRecentAccounts() {
     }
 
     // Landing chips (if present)
-    if (landingRecentSection) {
+    const landingRecentSectionEl = document.getElementById('landingRecentSection');
+    if (landingRecentSectionEl) {
       if (list.length > 0) {
-        landingRecentSection.classList.remove('hidden');
+        landingRecentSectionEl.classList.remove('hidden');
       } else {
-        landingRecentSection.classList.add('hidden');
+        landingRecentSectionEl.classList.add('hidden');
       }
     }
   } catch(e) {
@@ -1343,18 +1398,55 @@ function saveCachedMessageBody(address, messageId, data) {
   }
 }
 
+function getAvatarColor(seed) {
+  const palette = [
+    { bg: 'rgba(79, 124, 255, 0.16)', fg: '#82A6FF', border: 'rgba(79, 124, 255, 0.30)' },
+    { bg: 'rgba(16, 185, 129, 0.16)', fg: '#5EEAD4', border: 'rgba(16, 185, 129, 0.30)' },
+    { bg: 'rgba(168, 85, 247, 0.16)', fg: '#D8B4FE', border: 'rgba(168, 85, 247, 0.30)' },
+    { bg: 'rgba(245, 158, 11, 0.16)', fg: '#FCD34D', border: 'rgba(245, 158, 11, 0.30)' },
+    { bg: 'rgba(236, 72, 153, 0.16)', fg: '#F9A8D4', border: 'rgba(236, 72, 153, 0.30)' },
+    { bg: 'rgba(56, 189, 248, 0.16)', fg: '#7DD3FC', border: 'rgba(56, 189, 248, 0.30)' }
+  ];
+  let hash = 0;
+  const s = String(seed || '');
+  for (let i = 0; i < s.length; i++) {
+    hash = ((hash << 5) - hash) + s.charCodeAt(i);
+    hash |= 0;
+  }
+  return palette[Math.abs(hash) % palette.length];
+}
+
+function setReaderViewMode(mode) {
+  const isText = mode === 'text';
+  if (btnViewHtml) btnViewHtml.classList.toggle('active', !isText);
+  if (btnViewText) btnViewText.classList.toggle('active', isText);
+  if (panePreview) panePreview.classList.toggle('active', !isText);
+  if (paneText) paneText.classList.toggle('active', isText);
+}
+
 function renderMessageDetails(msg) {
   if (!msg) return;
+  activeLoadedMessage = msg;
   readerSubject.textContent = msg.subject || '(No Subject)';
-  senderName.textContent = msg.from?.name || msg.from?.address || 'Unknown';
+  const fromLabel = msg.from?.name || msg.from?.address || 'Unknown';
+  senderName.textContent = fromLabel;
   senderEmail.textContent = msg.from?.address ? `<${msg.from.address}>` : '';
-  senderAvatar.textContent = (senderName.textContent.charAt(0) || 'S').toUpperCase();
+  const initial = (fromLabel.replace(/[^a-zA-Z0-9]/g, '').charAt(0) || 'M').toUpperCase();
+  const avColor = getAvatarColor(msg.from?.address || fromLabel);
+  senderAvatar.textContent = initial;
+  senderAvatar.style.background = avColor.bg;
+  senderAvatar.style.color = avColor.fg;
+  senderAvatar.style.borderColor = avColor.border;
   recipientAddress.textContent = msg.to?.map(t => t.address).join(', ') || (currentAccount ? currentAccount.address : '');
-  messageDate.textContent = msg.createdAt ? new Date(msg.createdAt).toLocaleString() : '';
+  messageDate.textContent = msg.createdAt ? new Date(msg.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+  if (btnReplyMessage) {
+    btnReplyMessage.style.display = (msg.isSent || !msg.from?.address) ? 'none' : 'inline-flex';
+  }
 
   let html = msg.html && msg.html.length > 0 ? (Array.isArray(msg.html) ? msg.html.join('') : msg.html) : '';
   if (!html && msg.text) {
-    html = `<pre style="font-family: sans-serif; white-space: pre-wrap; padding: 20px; color: #222; word-break: break-word;">${linkify(escapeHtml(msg.text))}</pre>`;
+    html = `<pre style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: pre-wrap; padding: 24px; color: #1e293b; word-break: break-word; line-height: 1.65;">${linkify(escapeHtml(msg.text))}</pre>`;
   }
 
   const processedHtml = prepareEmailHtml(html);
@@ -1399,31 +1491,15 @@ async function fetchMessages() {
         return m;
       });
 
-      // Persist to 24-hour local storage
+      // Persist to local cache
       saveCachedMessages(currentAccount.address, messages);
 
       if (currentFolder === 'inbox') {
         renderMessagesList(getSearchQuery());
       }
 
-      // Automatically auto-sync with Google Drive database whenever emails change or on first load
-      if (incoming.length !== prevMessagesCount || lastSyncedEmailsCount === -1) {
-        syncMailboxToGoogleDrive();
-      }
-
-      // Keep real-time 60 MB storage widget updated
-      const approxBytes = JSON.stringify(messages).length + JSON.stringify(sentMessages || []).length;
-      const limitBytes = 60 * 1024 * 1024;
-      const usedMb = (approxBytes / (1024 * 1024)).toFixed(2);
-      const percent = Math.min(100, Math.round((approxBytes / limitBytes) * 100));
-      updateStorageWidget({
-        usedBytes: approxBytes,
-        limitBytes,
-        usedMb,
-        limitMb: 60,
-        percent: Math.max(1, percent),
-        isFull: approxBytes >= limitBytes
-      }, gdriveLinkedState);
+      // Update Cloud Storage footer indicator
+      updateCloudStorageWidget();
     }
   } catch(err) {
     console.error('Fetch error:', err);
@@ -1522,10 +1598,13 @@ function renderMessagesList(filterText = '') {
     const contactName = isSent 
       ? 'To: ' + (msg.to?.map(t => t.address).join(', ') || 'Recipient')
       : (msg.from?.name || msg.from?.address || 'Unknown');
-    const initial = isSent ? '→' : (contactName.charAt(0).toUpperCase() || '?');
+    const avatarSeed = isSent ? (msg.to?.[0]?.address || 'sent') : (msg.from?.address || contactName);
+    const avColor = getAvatarColor(avatarSeed);
+    const initial = isSent ? '↗' : ((contactName.replace(/[^a-zA-Z0-9]/g, '').charAt(0) || '?').toUpperCase());
     const timeStr = formatHumanTime(msg.createdAt);
 
     card.innerHTML = `
+      <div class="msg-avatar-pill${isSent ? ' sent-avatar' : ''}" style="background:${avColor.bg};color:${avColor.fg};border-color:${avColor.border};">${initial}</div>
       <div class="msg-item-details">
         <div class="msg-row-top">
           <span class="msg-from-name" title="${escapeHtml(contactName)}">${escapeHtml(contactName)}</span>
@@ -1630,11 +1709,12 @@ async function deleteMessage(id) {
       messages = messages.filter(m => m.id !== id);
       sentMessages = sentMessages.filter(m => m.id !== id);
       saveCachedMessages(currentAccount.address, messages);
-      syncMailboxToGoogleDrive(true);
+      updateCloudStorageWidget();
       try {
         localStorage.removeItem(getCacheKeyBody(currentAccount.address, id));
       } catch(e) {}
       activeMessageId = null;
+      activeLoadedMessage = null;
       renderMessagesList(getSearchQuery());
       document.body.classList.remove('mobile-viewing-message');
       readerPane.classList.add('hidden');
@@ -1829,516 +1909,35 @@ function showToast(msg) {
 // Click ripple removed per Antigravity design requirements
 
 // ==========================================================================
-// GOOGLE DRIVE & 60 MB STORAGE QUOTA MANAGEMENT (CROSS-DEVICE SYNC)
+// CLOUD STORAGE INDICATOR (10 GB R2 POOL · 60-DAY AUTO-RETENTION)
 // ==========================================================================
-const GOOGLE_CLIENT_ID = '112999651074-u3dc2tp4m1ofsig3h2mupv0348noshdp.apps.googleusercontent.com';
-let gdriveLinkedState = false;
 function formatStorageSize(bytes) {
   if (!bytes || bytes <= 0) return '0 KB';
   if (bytes < 1024) return bytes + ' B';
   if (bytes < 1024 * 1024) {
     const kb = (bytes / 1024).toFixed(1);
-    return `${kb.endsWith('.0') ? kb.slice(0, -2) : kb} KB`;
+    return (kb.endsWith('.0') ? kb.slice(0, -2) : kb) + ' KB';
   }
   const mb = (bytes / (1024 * 1024)).toFixed(2);
-  return `${mb.endsWith('.00') ? mb.slice(0, -3) : mb} MB`;
+  return (mb.endsWith('.00') ? mb.slice(0, -3) : mb) + ' MB';
 }
 
-let mailboxStorageData = {
-  usedBytes: 0,
-  limitBytes: 60 * 1024 * 1024,
-  usedMb: '0.00',
-  percent: 1,
-  isFull: false
-};
-
-async function checkGoogleDriveStatus() {
-  if (!currentAccount) return;
-
-  let isLinked = !!currentAccount.gdriveLinked || !!currentAccount.driveFileId;
-
-  if (currentAccount.token) {
-    try {
-      const res = await fetch('/api/gdrive/status', {
-        headers: { 'Authorization': `Bearer ${currentAccount.token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.success) {
-          isLinked = !!data.linked;
-          window.hasServerDriveToken = !!data.hasServerToken;
-          if (data.storage) {
-            mailboxStorageData = data.storage;
-          }
-          if (data.gdrive) {
-            if (data.gdrive.driveEmail) currentAccount.driveEmail = data.gdrive.driveEmail;
-            if (data.gdrive.webViewLink) currentAccount.webViewLink = data.gdrive.webViewLink;
-            if (data.gdrive.fileId) currentAccount.driveFileId = data.gdrive.fileId;
-            currentAccount.gdriveLinked = true;
-            saveRecentAccount(currentAccount);
-            localStorage.setItem('mailtm_current_account', JSON.stringify(currentAccount));
-          }
-        }
-      }
-    } catch(e) {
-      console.warn('Backend gdrive status fetch error:', e);
-    }
-  }
-
-  gdriveLinkedState = isLinked;
-  currentAccount.gdriveLinked = isLinked;
-  updateStorageWidget(mailboxStorageData, isLinked);
-
-  // Google Drive is optional — never block users with a mandatory popup on login
-  if (gdriveModal) {
-    gdriveModal.classList.add('hidden');
-    gdriveModal.style.display = 'none';
-  }
-  if (isLinked) {
-    // Auto-update Google Drive backup on session load if user opted in
-    syncMailboxToGoogleDrive();
-  }
-}
-
-function showMandatoryGDriveModal() {
-  if (!currentAccount || !gdriveModal) return;
-  // If account has already connected Google Drive, NEVER show this modal!
-  if (currentAccount.gdriveLinked || gdriveLinkedState || currentAccount.driveFileId) {
-    gdriveModal.classList.add('hidden');
-    gdriveModal.style.display = 'none';
-    return;
-  }
-  if (gdriveMailboxAddress) {
-    gdriveMailboxAddress.textContent = currentAccount.address;
-  }
-  gdriveModal.classList.remove('hidden');
-  gdriveModal.style.display = 'flex';
-}
-
-function updateStorageWidget(storage, isLinked) {
-  if (!storage) return;
-
-  if (storageUsedText) {
-    let usedText = '0 KB';
-    if (typeof storage.usedBytes === 'number' && storage.usedBytes > 0) {
-      usedText = formatStorageSize(storage.usedBytes);
-    } else if (storage.usedMb && parseFloat(storage.usedMb) > 0) {
-      usedText = `${storage.usedMb} MB`;
-    }
-    storageUsedText.textContent = `${usedText} / 60 MB`;
-  }
-
-  if (storageProgressBar) {
-    const pct = Math.max(2, Math.min(100, storage.percent || 1));
-    storageProgressBar.style.width = pct + '%';
-    
-    storageProgressBar.classList.remove('warn', 'full');
-    if (pct >= 95) {
-      storageProgressBar.classList.add('full');
-    } else if (pct >= 80) {
-      storageProgressBar.classList.add('warn');
-    }
-  }
-
-  const pulseDotEl = document.getElementById('gdrivePulseDot');
-  if (pulseDotEl) {
-    if (isLinked) {
-      pulseDotEl.className = 'status-pulse-dot';
-      pulseDotEl.title = 'Drive Active (Synced)';
-    } else {
-      pulseDotEl.className = 'status-pulse-dot pending';
-      pulseDotEl.title = 'Drive Pending';
-    }
-  }
-
-  if (gdriveStatusText) {
-    gdriveStatusText.textContent = isLinked ? 'Drive Active' : 'Drive Pending';
-  }
-
-  if (gdriveStatusPill) {
-    gdriveStatusPill.style.color = isLinked ? '#34D399' : '#F59E0B';
-  }
-
-  // Privacy-First: Never leak personal Google Account address in the client UI
-  const isDriveLinked = !!(isLinked || gdriveLinkedState || (currentAccount && (currentAccount.gdriveLinked || currentAccount.driveFileId)));
-  if (storageLinkedEmail) {
-    storageLinkedEmail.textContent = isDriveLinked ? 'Connected' : 'Not Linked';
-    storageLinkedEmail.title = isDriveLinked ? 'Google Drive Cloud Storage Connected' : 'Google Drive not linked';
-  }
-  if (dropdownGdriveEmail) {
-    dropdownGdriveEmail.textContent = isDriveLinked ? 'Connected' : 'Not Connected';
-    if (isDriveLinked) {
-      dropdownGdriveEmail.style.color = '#34d399';
-    } else {
-      dropdownGdriveEmail.style.color = '#94a3b8';
-    }
-    dropdownGdriveEmail.title = isDriveLinked ? 'Google Drive Cloud Storage Connected' : 'Google Drive not connected';
-  }
-
-  // Open in Google Drive Link
-  const driveLink = (currentAccount && currentAccount.webViewLink) ? currentAccount.webViewLink : (currentAccount && currentAccount.driveFileId ? `https://drive.google.com/file/d/${currentAccount.driveFileId}/view` : 'https://drive.google.com');
-  if (btnOpenDriveFile) {
-    if (isLinked) {
-      btnOpenDriveFile.href = driveLink;
-      btnOpenDriveFile.style.display = 'inline-flex';
-    } else {
-      btnOpenDriveFile.style.display = 'none';
-    }
-  }
-  if (dropdownDriveViewLink) {
-    if (isLinked) {
-      dropdownDriveViewLink.href = driveLink;
-      dropdownDriveViewLink.style.display = 'inline-flex';
-    } else {
-      dropdownDriveViewLink.style.display = 'none';
-    }
-  }
-
-  // Handle storage full condition
-  if (storage.isFull && composeSubmitBtn) {
-    composeSubmitBtn.disabled = true;
-    composeSubmitBtn.title = 'Storage full (60 MB limit). Delete older emails to send new messages.';
-  }
-}
-
-// Google Drive Token & Instant Auto-Update Engine
-function saveActiveGoogleToken(token, expiresIn = 3500) {
-  if (!token) return;
-  window.activeGoogleToken = token;
-  const expiryTime = Date.now() + (expiresIn * 1000);
-  window.activeGoogleTokenExp = expiryTime;
+function updateCloudStorageWidget() {
   try {
-    if (currentAccount && currentAccount.address) {
-      localStorage.setItem('mailflux_gtoken_' + currentAccount.address, token);
-      localStorage.setItem('mailflux_gexp_' + currentAccount.address, String(expiryTime));
-      sessionStorage.setItem('mailflux_gtoken_' + currentAccount.address, token);
+    const approxBytes = JSON.stringify(messages || []).length + JSON.stringify(sentMessages || []).length;
+    const poolBytes = 10 * 1024 * 1024 * 1024; // 10 GB R2 storage pool
+    if (storageUsedText) {
+      storageUsedText.textContent = formatStorageSize(approxBytes) + ' / 10 GB';
     }
-    localStorage.setItem('mailflux_last_gtoken', token);
-    localStorage.setItem('mailflux_last_gexp', String(expiryTime));
-    sessionStorage.setItem('mailflux_last_gtoken', token);
-  } catch(e) {}
-}
-
-function clearActiveGoogleToken() {
-  window.activeGoogleToken = null;
-  window.activeGoogleTokenExp = null;
-  try {
-    if (currentAccount && currentAccount.address) {
-      localStorage.removeItem('mailflux_gtoken_' + currentAccount.address);
-      localStorage.removeItem('mailflux_gexp_' + currentAccount.address);
-      localStorage.removeItem('mailflux_gtime_' + currentAccount.address);
-      sessionStorage.removeItem('mailflux_gtoken_' + currentAccount.address);
+    if (storageProgressBar) {
+      const visualPct = approxBytes > 0 ? Math.max(2, Math.min(100, (approxBytes / poolBytes) * 100 * 500)) : 2;
+      storageProgressBar.style.width = visualPct + '%';
     }
-    localStorage.removeItem('mailflux_last_gtoken');
-    localStorage.removeItem('mailflux_last_gexp');
-    localStorage.removeItem('mailflux_last_gtime');
-    sessionStorage.removeItem('mailflux_last_gtoken');
-  } catch(e) {}
-}
-
-function getActiveGoogleToken() {
-  if (window.activeGoogleToken) {
-    const exp = window.activeGoogleTokenExp || 0;
-    if (!exp || Date.now() < exp) return window.activeGoogleToken;
-    clearActiveGoogleToken();
-    return null;
-  }
-  try {
-    let saved = null;
-    let savedExp = null;
-    if (currentAccount && currentAccount.address) {
-      saved = localStorage.getItem('mailflux_gtoken_' + currentAccount.address) || 
-              sessionStorage.getItem('mailflux_gtoken_' + currentAccount.address);
-      savedExp = localStorage.getItem('mailflux_gexp_' + currentAccount.address);
-    }
-    if (!saved) {
-      saved = localStorage.getItem('mailflux_last_gtoken') || sessionStorage.getItem('mailflux_last_gtoken');
-      savedExp = localStorage.getItem('mailflux_last_gexp');
-    }
-    if (saved) {
-      if (savedExp && Date.now() > parseInt(savedExp, 10)) {
-        clearActiveGoogleToken();
-        return null;
-      }
-      window.activeGoogleToken = saved;
-      window.activeGoogleTokenExp = savedExp ? parseInt(savedExp, 10) : 0;
-      return saved;
-    }
-  } catch(e) {}
-  return null;
-}
-
-let tokenRequestInProgress = null;
-
-async function ensureGoogleToken(allowInteractive = false) {
-  let token = getActiveGoogleToken();
-  if (token) return token;
-
-  // Deduplicate in-flight requests
-  if (tokenRequestInProgress) {
-    return tokenRequestInProgress;
-  }
-
-  if (window.google && google.accounts && google.accounts.oauth2 && currentAccount) {
-    tokenRequestInProgress = new Promise((resolve) => {
-      let isSettled = false;
-      const timeout = setTimeout(() => {
-        if (!isSettled) {
-          isSettled = true;
-          resolve(null);
-        }
-      }, allowInteractive ? 60000 : 4000);
-
-      try {
-        const client = google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_CLIENT_ID,
-          scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
-          hint: (currentAccount && currentAccount.driveEmail) ? currentAccount.driveEmail : undefined,
-          prompt: allowInteractive ? 'select_account' : 'none',
-          callback: (resp) => {
-            if (!isSettled) {
-              isSettled = true;
-              clearTimeout(timeout);
-              if (resp && resp.access_token) {
-                const expiresIn = resp.expires_in ? parseInt(resp.expires_in, 10) : 3500;
-                saveActiveGoogleToken(resp.access_token, expiresIn);
-                resolve(resp.access_token);
-              } else {
-                resolve(null);
-              }
-            }
-          },
-          error_callback: (err) => {
-            if (!isSettled) {
-              isSettled = true;
-              clearTimeout(timeout);
-              console.warn('Google token prompt notice:', err);
-              resolve(null);
-            }
-          }
-        });
-
-        if (allowInteractive) {
-          client.requestAccessToken({ prompt: 'select_account' });
-        } else {
-          // Attempt silent token refresh without showing a popup window
-          client.requestAccessToken({ prompt: 'none' });
-        }
-      } catch(e) {
-        if (!isSettled) {
-          isSettled = true;
-          clearTimeout(timeout);
-          console.warn('Google token initialization notice:', e);
-          resolve(null);
-        }
-      }
-    }).finally(() => {
-      tokenRequestInProgress = null;
-    });
-
-    return tokenRequestInProgress;
-  }
-  return null;
-}
-
-let isDriveSyncing = false;
-let lastSyncedEmailsCount = -1;
-
-function requestGoogleCodeSynchronously(onSuccess, onError) {
-  if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-    if (onError) onError(new Error('Google Identity Services SDK is still loading.'));
-    return;
-  }
-
-  const scopeStr = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
-
-  if (typeof google.accounts.oauth2.initCodeClient === 'function') {
-    const codeClient = google.accounts.oauth2.initCodeClient({
-      client_id: GOOGLE_CLIENT_ID,
-      scope: scopeStr,
-      ux_mode: 'popup',
-      select_account: true,
-      callback: (resp) => {
-        if (resp && resp.code) {
-          onSuccess({ code: resp.code });
-        } else {
-          if (onError) onError(new Error((resp && (resp.error_description || resp.error)) || 'Authorization cancelled'));
-        }
-      },
-      error_callback: (err) => {
-        if (onError) onError(new Error((err && (err.message || err.type)) || 'Popup closed'));
-      }
-    });
-    codeClient.requestCode();
-  } else {
-    const tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: GOOGLE_CLIENT_ID,
-      scope: scopeStr,
-      callback: (resp) => {
-        if (resp && resp.access_token) {
-          const expiresIn = resp.expires_in ? parseInt(resp.expires_in, 10) : 3500;
-          saveActiveGoogleToken(resp.access_token, expiresIn);
-          onSuccess({ accessToken: resp.access_token, expiresIn });
-        } else {
-          if (onError) onError(new Error((resp && (resp.error_description || resp.error)) || 'Authorization cancelled'));
-        }
-      }
-    });
-    tokenClient.requestAccessToken({ prompt: 'select_account' });
-  }
-}
-
-async function syncMailboxToGoogleDrive(force = false) {
-  if (!currentAccount || !currentAccount.token || isDriveSyncing) return;
-  if (!currentAccount.gdriveLinked && !gdriveLinkedState && !currentAccount.driveFileId) return;
-
-  const currentCount = messages ? messages.length : 0;
-  const totalCount = currentCount + (sentMessages ? sentMessages.length : 0);
-  if (!force && totalCount === lastSyncedEmailsCount) return;
-
-  isDriveSyncing = true;
-  try {
-    const clientToken = getActiveGoogleToken();
-    const res = await fetch('/api/gdrive/sync', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${currentAccount.token}`
-      },
-      body: JSON.stringify({
-        accessToken: clientToken || undefined,
-        driveEmail: currentAccount.driveEmail,
-        fileId: currentAccount.driveFileId,
-        webViewLink: currentAccount.webViewLink
-      })
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.success) {
-        window.hasServerDriveToken = !!data.hasServerToken;
-        if (data.gdrive) {
-          if (data.gdrive.fileId) currentAccount.driveFileId = data.gdrive.fileId;
-          if (data.gdrive.webViewLink) currentAccount.webViewLink = data.gdrive.webViewLink;
-          if (data.gdrive.driveEmail) currentAccount.driveEmail = data.gdrive.driveEmail;
-          currentAccount.gdriveLinked = true;
-          saveRecentAccount(currentAccount);
-          localStorage.setItem('mailtm_current_account', JSON.stringify(currentAccount));
-        }
-
-        const pulseDotEl = document.getElementById('gdrivePulseDot');
-        if (pulseDotEl) {
-          pulseDotEl.className = 'status-pulse-dot';
-          pulseDotEl.title = `Drive Active (${currentCount} emails)`;
-        }
-
-        lastSyncedEmailsCount = totalCount;
-        if (force) {
-          showToast(`☁️ Google Drive updated: ${currentCount} emails synced`);
-        }
-        return;
-      }
-    }
-  } catch(syncErr) {
-    console.warn('Google Drive auto-sync error:', syncErr);
-  } finally {
-    isDriveSyncing = false;
-  }
-}
-
-function triggerDriveSync() {
-  if (!currentAccount) return;
-
-  if (!currentAccount.gdriveLinked && !gdriveLinkedState && !currentAccount.driveFileId) {
-    showMandatoryGDriveModal();
-    return;
-  }
-
-  showToast('🔄 Syncing with Google Drive...');
-  Promise.all([fetchMessages(), fetchSentMessages()])
-    .then(() => syncMailboxToGoogleDrive(true))
-    .catch((e) => {
-      console.error('Drive sync notice:', e);
-      showToast('Sync notice: ' + (e.message || ''));
-    });
-}
-
-async function connectGoogleDriveAccount() {
-  if (!currentAccount) return;
-
-  if (btnConnectGoogleDriveText) {
-    btnConnectGoogleDriveText.textContent = 'Connecting...';
-  }
-  if (btnConnectGoogleDrive) {
-    btnConnectGoogleDrive.disabled = true;
-  }
-
-  try {
-    if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-      throw new Error('Google Identity Services SDK is loading. Please try again in 3 seconds.');
-    }
-
-    const authPayload = await new Promise((resolve, reject) => {
-      requestGoogleCodeSynchronously(resolve, reject);
-    });
-
-    const res = await fetch('/api/gdrive/link', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${currentAccount.token}`
-      },
-      body: JSON.stringify({
-        ...authPayload,
-        driveEmail: currentAccount.driveEmail,
-        fileId: currentAccount.driveFileId,
-        webViewLink: currentAccount.webViewLink
-      })
-    });
-
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      throw new Error((data && data.error) || 'Failed to link Google Drive on server');
-    }
-
-    window.hasServerDriveToken = !!data.hasServerToken;
-    const gdrive = data.gdrive || {};
-    const driveEmail = gdrive.driveEmail || currentAccount.driveEmail || 'Google Account';
-    const fileId = gdrive.fileId || currentAccount.driveFileId;
-    const webViewLink = gdrive.webViewLink || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : 'https://drive.google.com');
-
-    gdriveLinkedState = true;
-    currentAccount.gdriveLinked = true;
-    currentAccount.driveEmail = driveEmail;
-    currentAccount.webViewLink = webViewLink;
-    currentAccount.driveFileId = fileId;
-    saveRecentAccount(currentAccount);
-    localStorage.setItem('mailtm_current_account', JSON.stringify(currentAccount));
-
-    if (gdriveModal) {
-      gdriveModal.classList.add('hidden');
-      gdriveModal.style.display = 'none';
-    }
-
-    showToast('🎉 Google Drive connected! Permanent cloud backup enabled.');
-    updateStorageWidget(mailboxStorageData, true);
-    await syncMailboxToGoogleDrive(true);
-
-  } catch(err) {
-    console.error('Google Drive link error:', err);
-    showToast(err.message || 'Failed to connect Google Drive');
-  } finally {
-    if (btnConnectGoogleDriveText) {
-      btnConnectGoogleDriveText.textContent = 'Connect with Google';
-    }
-    if (btnConnectGoogleDrive) {
-      btnConnectGoogleDrive.disabled = false;
-    }
-  }
+  } catch (e) {}
 }
 
 // --------------------------------------------------------------------------
-// PASSWORD RECOVERY SYSTEM (GOOGLE 1-CLICK OR EMAIL OTP)
+// PASSWORD RECOVERY SYSTEM (6-DIGIT EMAIL OTP)
 // --------------------------------------------------------------------------
 const recoveryModal = document.getElementById('recoveryModal');
 const recoveryCloseBtn = document.getElementById('recoveryCloseBtn');
@@ -2348,7 +1947,6 @@ const recStep3 = document.getElementById('recStep3');
 const recMailboxInput = document.getElementById('recMailboxInput');
 const btnRecFindAccount = document.getElementById('btnRecFindAccount');
 const recMaskedEmail = document.getElementById('recMaskedEmail');
-const btnRecVerifyGoogle = document.getElementById('btnRecVerifyGoogle');
 const btnRecSendOtp = document.getElementById('btnRecSendOtp');
 const btnRecSendOtpText = document.getElementById('btnRecSendOtpText');
 const recOtpSection = document.getElementById('recOtpSection');
@@ -2359,7 +1957,6 @@ const btnRecSubmitNewPass = document.getElementById('btnRecSubmitNewPass');
 
 let recMailbox = '';
 let recMethod = '';
-let recGoogleToken = '';
 let recOtp = '';
 
 function openRecoveryModal(prefillEmail = '') {
@@ -2367,7 +1964,6 @@ function openRecoveryModal(prefillEmail = '') {
 
   recMailbox = '';
   recMethod = '';
-  recGoogleToken = '';
   recOtp = '';
 
   if (recStep1) { recStep1.classList.remove('hidden'); recStep1.classList.add('active'); }
@@ -2441,47 +2037,6 @@ if (btnRecFindAccount) {
   });
 }
 
-// Step 2, Option A: Verify Identity with Google (1-Click)
-if (btnRecVerifyGoogle) {
-  btnRecVerifyGoogle.addEventListener('click', async () => {
-    if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-      showToast('Google Identity Services is loading. Please try again in 2 seconds.');
-      return;
-    }
-
-    try {
-      const tokenResp = await new Promise((resolve, reject) => {
-        const client = google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_CLIENT_ID,
-          scope: 'https://www.googleapis.com/auth/userinfo.email',
-          callback: (resp) => {
-            if (resp.error) return reject(new Error(resp.error_description || resp.error || 'Google sign-in cancelled'));
-            resolve(resp);
-          }
-        });
-        client.requestAccessToken({ prompt: 'select_account' });
-      });
-
-      if (!tokenResp.access_token) throw new Error('Failed to obtain token from Google');
-
-      recMethod = 'google';
-      recGoogleToken = tokenResp.access_token;
-
-      // Proceed to Step 3: Set New Password
-      recStep2.classList.add('hidden');
-      recStep2.classList.remove('active');
-      recStep3.classList.remove('hidden');
-      recStep3.classList.add('active');
-
-      showToast('✅ Google Identity verified! Now choose your new password.');
-      setTimeout(() => recNewPassword && recNewPassword.focus(), 100);
-
-    } catch(e) {
-      showToast(e.message || 'Google verification failed.');
-    }
-  });
-}
-
 // Step 2, Option B: Send 6-Digit OTP via Brevo
 if (btnRecSendOtp) {
   btnRecSendOtp.addEventListener('click', async () => {
@@ -2503,7 +2058,7 @@ if (btnRecSendOtp) {
         recOtpSection.classList.remove('hidden');
         if (recOtpInput) setTimeout(() => recOtpInput.focus(), 100);
       }
-      showToast(`📨 6-digit code sent to ${data.maskedEmail}!`);
+      showToast(`6-digit code sent to ${data.maskedEmail}`);
 
     } catch(err) {
       showToast(err.message || 'Failed to send code.');
@@ -2557,7 +2112,6 @@ if (btnRecSubmitNewPass) {
           address: recMailbox,
           newPassword: newPass,
           method: recMethod,
-          googleToken: recGoogleToken,
           otp: recOtp
         })
       });
@@ -2578,7 +2132,7 @@ if (btnRecSubmitNewPass) {
       renderActiveSession();
       startSyncLoop();
 
-      showToast('🎉 Password reset successfully! You are now logged in.');
+      showToast('Password reset successfully!');
 
     } catch(err) {
       showToast(err.message || 'Failed to reset password.');
@@ -2659,11 +2213,11 @@ if (btnSaveRecoveryEmail) {
       localStorage.setItem('mailtm_current_account', JSON.stringify(currentAccount));
 
       const dropdownRecoveryEmail = document.getElementById('dropdownRecoveryEmail');
-      if (dropdownRecoveryEmail) dropdownRecoveryEmail.textContent = email;
+      if (dropdownRecoveryEmail) dropdownRecoveryEmail.textContent = maskEmail(email);
       if (btnEditRecoveryEmail) btnEditRecoveryEmail.textContent = 'Change';
 
       closeSetRecoveryModal();
-      showToast('🛡️ Recovery email set to: ' + email);
+      showToast('Recovery email updated');
     } catch(err) {
       showToast(err.message || 'Error updating recovery email');
     } finally {

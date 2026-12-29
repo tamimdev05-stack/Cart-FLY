@@ -5179,3 +5179,369 @@ button:focus,
   background: rgba(239, 68, 68, 0.12) !important;
   color: #f87171 !important;
 }
+
+
+/* ==========================================================================
+   MAILFLUX PROFESSIONAL WORKSPACE POLISH (v5.8)
+   Clean Cloud Storage · Sender Avatars · Reader Toolbar · Framed Email Sheet
+   ========================================================================== */
+
+/* Sidebar Message Cards with Crisp Sender Avatars */
+.msg-item-card {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  padding: 11px 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.04) !important;
+  border-left: 3px solid transparent !important;
+  margin-bottom: 4px !important;
+  transition: background 0.14s ease, border-color 0.14s ease !important;
+}
+
+.msg-item-card:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  border-left-color: rgba(79, 124, 255, 0.35) !important;
+}
+
+.msg-item-card.active {
+  background: rgba(79, 124, 255, 0.1) !important;
+  border-color: rgba(79, 124, 255, 0.22) !important;
+  border-left: 3px solid #4F7CFF !important;
+  box-shadow: inset 0 0 18px rgba(79, 124, 255, 0.06) !important;
+}
+
+.msg-avatar-pill {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  flex-shrink: 0 !important;
+  margin-top: 1px !important;
+  letter-spacing: 0 !important;
+  user-select: none !important;
+}
+
+.msg-item-details {
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+
+.msg-row-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 2px !important;
+}
+
+.msg-from-name {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #cbd5e1 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.msg-item-card.unread .msg-from-name {
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+.msg-time-label {
+  font-size: 11px !important;
+  color: #64748b !important;
+  white-space: nowrap !important;
+}
+
+.msg-item-card.unread .msg-time-label {
+  color: #60a5fa !important;
+  font-weight: 600 !important;
+}
+
+.msg-subject-line {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: #94a3b8 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  margin-bottom: 2px !important;
+}
+
+.msg-item-card.unread .msg-subject-line {
+  color: #f1f5f9 !important;
+  font-weight: 600 !important;
+}
+
+.msg-snippet-text {
+  font-size: 11.5px !important;
+  color: #64748b !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  line-height: 1.35 !important;
+}
+
+/* Reader Header & Action Toolbar */
+.reader-header {
+  padding: 18px 24px 16px !important;
+  background: #0d1018 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.reader-header-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  margin-bottom: 14px !important;
+  flex-wrap: wrap !important;
+}
+
+.reader-subject-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+
+.reader-header-top h1 {
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  color: #f8fafc !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.3 !important;
+  word-break: break-word !important;
+}
+
+.reader-action-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.reader-view-switch {
+  display: inline-flex !important;
+  align-items: center !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 7px !important;
+  padding: 2px !important;
+  gap: 2px !important;
+}
+
+.view-switch-btn {
+  background: transparent !important;
+  border: none !important;
+  color: #94a3b8 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 4px 10px !important;
+  border-radius: 5px !important;
+  cursor: pointer !important;
+  transition: background 0.14s ease, color 0.14s ease !important;
+  box-shadow: none !important;
+}
+
+.view-switch-btn:hover {
+  color: #f1f5f9 !important;
+}
+
+.view-switch-btn.active {
+  background: rgba(79, 124, 255, 0.2) !important;
+  color: #93c5fd !important;
+}
+
+.btn-reader-action {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: rgba(79, 124, 255, 0.12) !important;
+  border: 1px solid rgba(79, 124, 255, 0.28) !important;
+  color: #93c5fd !important;
+  padding: 6px 12px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+  box-shadow: none !important;
+}
+
+.btn-reader-action:hover {
+  background: rgba(79, 124, 255, 0.22) !important;
+  border-color: rgba(79, 124, 255, 0.48) !important;
+  color: #ffffff !important;
+}
+
+.btn-delete-msg {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 6px 12px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+/* Sender Metadata Card */
+.reader-sender-box {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+  margin-bottom: 0 !important;
+}
+
+.sender-avatar {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(79, 124, 255, 0.3) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  flex-shrink: 0 !important;
+}
+
+.reader-meta-date {
+  font-size: 11.5px !important;
+  font-family: var(--font-mono) !important;
+  color: #64748b !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  margin-left: auto !important;
+}
+
+/* Framed White Email Sheet Inside Recessed Dark Reader Canvas */
+.reader-body {
+  padding: 18px 24px 20px !important;
+  background: #080a11 !important;
+}
+
+.email-sheet-wrap {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 960px !important;
+  margin: 0 auto !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 12px 36px -8px rgba(0, 0, 0, 0.65) !important;
+  background: #ffffff !important;
+}
+
+#emailFrame {
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+#textPreviewBody {
+  max-width: 960px !important;
+  margin: 0 auto !important;
+  padding: 22px 26px !important;
+  background: #0e111a !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 12px !important;
+  color: #e2e8f0 !important;
+  font-size: 13px !important;
+  line-height: 1.7 !important;
+}
+
+/* Clean Cloud Storage Sidebar Footer */
+.sidebar-storage-widget {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background: #0c0f17 !important;
+  padding: 10px 14px 12px !important;
+  cursor: default !important;
+}
+
+.storage-info-left {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.cloud-mini-icon {
+  color: #60a5fa !important;
+  flex-shrink: 0 !important;
+}
+
+.retention-pill {
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  color: #34d399 !important;
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(16, 185, 129, 0.28) !important;
+  border-radius: 999px !important;
+  padding: 1px 6px !important;
+  letter-spacing: 0.02em !important;
+}
+
+.storage-track {
+  height: 3.5px !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-radius: 999px !important;
+  margin-top: 7px !important;
+}
+
+.storage-fill {
+  background: linear-gradient(90deg, #4F7CFF 0%, #60A5FA 100%) !important;
+  border-radius: 999px !important;
+}
+
+/* Cleaner Profile Dropdown Security Spacing */
+.dropdown-setting-row:first-child {
+  border-top: none !important;
+}
+
+/* Mobile Responsive Reader Tweaks */
+@media (max-width: 768px) {
+  .reader-header {
+    padding: 14px 14px 12px !important;
+  }
+  .reader-body {
+    padding: 10px !important;
+  }
+  .email-sheet-wrap {
+    border-radius: 8px !important;
+  }
+  .reader-meta-date {
+    display: none !important;
+  }
+  .reader-action-bar {
+    width: 100% !important;
+    justify-content: flex-end !important;
+  }
+}
+
+/* Make sure Sign Out button always stays clickable and crisp */
+#dropdownSignOutBtn {
+  color: #f87171 !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+}
+
+#dropdownSignOutBtn:hover {
+  background: rgba(239, 68, 68, 0.14) !important;
+  color: #fca5a5 !important;
+}
