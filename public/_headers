@@ -52,18 +52,22 @@
   Cache-Control: public, max-age=86400
 
 /og-image.png
+  ! Cross-Origin-Resource-Policy
   Cache-Control: public, max-age=604800
   Cross-Origin-Resource-Policy: cross-origin
 
 /*.png
+  ! Cross-Origin-Resource-Policy
   Cache-Control: public, max-age=604800
   Cross-Origin-Resource-Policy: cross-origin
 
 /*.svg
+  ! Cross-Origin-Resource-Policy
   Cache-Control: public, max-age=604800
   Cross-Origin-Resource-Policy: cross-origin
 
 /*.ico
+  ! Cross-Origin-Resource-Policy
   Cache-Control: public, max-age=604800
   Cross-Origin-Resource-Policy: cross-origin
 
