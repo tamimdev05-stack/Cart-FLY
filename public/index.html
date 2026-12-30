@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.31">
+  <link rel="stylesheet" href="/style.css?v=5.32">
   <script>
     (function() {
       try {
@@ -72,6 +72,9 @@
           var a = JSON.parse(s);
           if (a && a.address && a.token) {
             document.documentElement.classList.add('has-session');
+            if (/\/settings\/?$/i.test(location.pathname || '')) {
+              document.documentElement.classList.add('viewing-settings');
+            }
           }
         }
       } catch(e) {}
@@ -1124,6 +1127,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="/app.js?v=5.31"></script>
+  <script src="/app.js?v=5.32"></script>
 </body>
 </html>

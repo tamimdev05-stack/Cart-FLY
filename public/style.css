@@ -70,6 +70,15 @@ html.has-session #mandatoryAuthView {
 html.has-session #inboxWorkspace {
   display: flex !important;
 }
+html.has-session #inboxWorkspace.hidden,
+html.has-session.viewing-settings #inboxWorkspace,
+html.has-session.viewing-settings #navSearchContainer {
+  display: none !important;
+}
+html.has-session.viewing-settings #settingsView {
+  display: grid !important;
+  width: 100% !important;
+}
 html.has-session #navSearchContainer {
   display: flex !important;
 }

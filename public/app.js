@@ -998,6 +998,7 @@ function stopSyncLoop() {
 function renderLoggedOutView() {
   stopSyncLoop();
   document.documentElement.classList.remove('has-session');
+  document.documentElement.classList.remove('viewing-settings');
   document.body.classList.remove('mobile-viewing-message');
 
   currentAccount = null;
@@ -2640,6 +2641,7 @@ function switchSettingsTab(tab = 'general') {
 
 function openSettingsPage(tab = 'general', updateUrl = true) {
   if (!settingsView || !currentAccount) return;
+  document.documentElement.classList.add('viewing-settings');
   if (inboxWorkspace) inboxWorkspace.classList.add('hidden');
   if (navSearchContainer) navSearchContainer.classList.add('hidden');
   settingsView.classList.remove('hidden');
@@ -2671,6 +2673,7 @@ function openSettingsPage(tab = 'general', updateUrl = true) {
 
 function closeSettingsPage() {
   if (!settingsView) return;
+  document.documentElement.classList.remove('viewing-settings');
   settingsView.classList.add('hidden');
   if (currentAccount) {
     if (inboxWorkspace) inboxWorkspace.classList.remove('hidden');
