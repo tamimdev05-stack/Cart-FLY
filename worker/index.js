@@ -864,22 +864,27 @@ export default {
         }
       }
 
-      // 2. Store email body in R2 (10GB free tier when MAIL_R2 is bound) or D1 SQL messages table
-      let storedBodyInR2 = false;
-      if (env.MAIL_R2) {
-        try {
-          await env.MAIL_R2.put(`bodies/${msgId}.json`, JSON.stringify({
-            text: parsed.text || '',
-            html: parsed.html || []
-          }), { httpMetadata: { contentType: 'application/json' } });
-          storedBodyInR2 = true;
-        } catch (r2Err) {
-          console.warn('R2 body put notice:', r2Err);
-        }
-      }
-
-      let storedInD1 = false;
+      // 2. Verify recipient accounts exist (NEVER accept/store mail for nonexistent or disabled mailboxes)
+      const validRecipients = [];
       for (const rcpt of targetRecipients) {
+        let accRaw = null;
+        try {
+          accRaw = await env.MAIL_KV.get(`acc:${rcpt}`);
+        } catch (accErr) {}
+        if (!accRaw) {
+          console.log(`⛔ Rejected inbound email for nonexistent mailbox: ${rcpt}`);
+          continue;
+        }
+        try {
+          const accObj = JSON.parse(accRaw);
+          if (!accObj || accObj.disabled) {
+            console.log(`⛔ Rejected inbound email for disabled mailbox: ${rcpt}`);
+            continue;
+          }
+        } catch (parseAccErr) {
+          continue;
+        }
+
         // Check recipient's Sender Blocklist before accepting mail
         try {
           const blRaw = await env.MAIL_KV.get(`blocklist:${rcpt}`);
@@ -906,6 +911,37 @@ export default {
             }
           }
         } catch (blErr) {}
+
+        validRecipients.push(rcpt);
+      }
+
+      // If no active recipient mailbox matched, reject at SMTP layer and store nothing
+      if (validRecipients.length === 0) {
+        console.log(`⛔ Dropped inbound email (no valid recipient among: ${Array.from(targetRecipients).join(', ') || 'none'})`);
+        try {
+          if (typeof message.setReject === 'function') {
+            message.setReject('Recipient address does not exist.');
+          }
+        } catch (rejErr) {}
+        return;
+      }
+
+      // 3. Store email body in R2 (10GB free tier when MAIL_R2 is bound) or D1 SQL messages table
+      let storedBodyInR2 = false;
+      if (env.MAIL_R2) {
+        try {
+          await env.MAIL_R2.put(`bodies/${msgId}.json`, JSON.stringify({
+            text: parsed.text || '',
+            html: parsed.html || []
+          }), { httpMetadata: { contentType: 'application/json' } });
+          storedBodyInR2 = true;
+        } catch (r2Err) {
+          console.warn('R2 body put notice:', r2Err);
+        }
+      }
+
+      let storedInD1 = false;
+      for (const rcpt of validRecipients) {
 
         if (env.MAIL_DB) {
           try {
@@ -1143,6 +1179,20 @@ export default {
           createdAt: new Date().toISOString()
         };
         await env.MAIL_KV.put(accountKey, JSON.stringify(accountRecord));
+
+        // Defense-in-depth: wipe any stale orphaned inbox/sent/message rows from before this account existed
+        try {
+          await Promise.all([
+            env.MAIL_KV.delete(`inbox:${address}`),
+            env.MAIL_KV.delete(`sent:${address}`),
+            env.MAIL_KV.delete(`deleted:${address}`)
+          ]);
+          if (env.MAIL_DB) {
+            await env.MAIL_DB.prepare('DELETE FROM messages WHERE recipient = ?').bind(address).run();
+          }
+        } catch (cleanErr) {
+          console.warn('New account pre-existing cleanup notice:', cleanErr);
+        }
 
         const token = btoa(`${address}:${passHash}:${Date.now()}`);
         const gdriveRaw = await env.MAIL_KV.get(`gdrive:${address}`);
@@ -1719,6 +1769,21 @@ export default {
         }
 
         const cleanTo = to.trim().toLowerCase();
+        // Reject sending to nonexistent or disabled internal mailboxes
+        if (isAllowedAddress(cleanTo)) {
+          const rcptAccRaw = await env.MAIL_KV.get(`acc:${cleanTo}`);
+          if (!rcptAccRaw) {
+            return jsonResponse({ success: false, error: `Recipient mailbox "${cleanTo}" does not exist.` }, 404);
+          }
+          try {
+            const rcptAccObj = JSON.parse(rcptAccRaw);
+            if (!rcptAccObj || rcptAccObj.disabled) {
+              return jsonResponse({ success: false, error: `Recipient mailbox "${cleanTo}" is unavailable.` }, 404);
+            }
+          } catch (e) {
+            return jsonResponse({ success: false, error: `Recipient mailbox "${cleanTo}" does not exist.` }, 404);
+          }
+        }
         const ownerMailboxes = (env.OWNER_MAILBOXES || 'tamim@coveset.com,admin@coveset.com,info@coveset.com,support@coveset.com,security@coveset.com,tamim@mailflux.online,tamim1@mailflux.online,tamim.hasan2005@mailflux.online')
           .split(',')
           .map(s => s.trim().toLowerCase())
@@ -1888,31 +1953,7 @@ export default {
           if (rawSent) currentSent = JSON.parse(rawSent);
           currentSent = [sentMeta, ...currentSent.filter(m => m.id !== sentMsgId)].slice(0, 100);
           await env.MAIL_KV.put(sentKey, JSON.stringify(currentSent));
-
-          // If recipient is a Mailflux/freelancingaid mailbox, deposit directly into recipient's inbox
-          const recipientClean = to.trim().toLowerCase();
-          if (recipientClean.endsWith('@coveset.com') || recipientClean.endsWith('@mailflux.online') || recipientClean.endsWith('@freelancingaid.online')) {
-            const recipientInboxKey = `inbox:${recipientClean}`;
-            const inboxMsg = {
-              id: sentMsgId,
-              from: { name: senderDisplayName, address: senderAddress },
-              to: [{ address: recipientClean }],
-              subject: sentRecord.subject,
-              intro: sentRecord.intro,
-              seen: false,
-              createdAt: sentRecord.createdAt,
-              timestamp: sentRecord.timestamp
-            };
-            let currentRecipientInbox = [];
-            const rawRecp = await env.MAIL_KV.get(recipientInboxKey);
-            if (rawRecp) currentRecipientInbox = JSON.parse(rawRecp);
-            currentRecipientInbox = [inboxMsg, ...currentRecipientInbox.filter(m => m.id !== sentMsgId)].slice(0, 1000);
-            await env.MAIL_KV.put(recipientInboxKey, JSON.stringify(currentRecipientInbox));
-
-            if (ctx && typeof ctx.waitUntil === 'function') {
-              ctx.waitUntil(syncMailboxToGoogleDriveServer(env, recipientClean).catch(() => {}));
-            }
-          }
+          // Delivery to internal mailboxes now goes strictly through the authenticated email pipeline (no blind duplicate copy into inbox:*)
 
           if (ctx && typeof ctx.waitUntil === 'function') {
             ctx.waitUntil(syncMailboxToGoogleDriveServer(env, authenticatedAddress).catch(() => {}));
