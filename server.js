@@ -31,10 +31,17 @@ async function forwardToBackend(req, res) {
       rawPath = '/api' + rawPath;
     }
     const targetUrl = `${CLOUDFLARE_BACKEND}${rawPath}`;
+    const contentType = req.headers['content-type'] || '';
+    const isMultipart = contentType.includes('multipart/form-data');
+
     const headers = {
-      'Content-Type': 'application/json',
       'Accept': 'application/json'
     };
+    if (!isMultipart) {
+      headers['Content-Type'] = 'application/json';
+    } else {
+      headers['Content-Type'] = contentType;
+    }
     if (req.headers['authorization']) {
       headers['Authorization'] = req.headers['authorization'];
     }
@@ -44,8 +51,14 @@ async function forwardToBackend(req, res) {
       headers
     };
 
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.body && Object.keys(req.body).length > 0) {
-      options.body = JSON.stringify(req.body);
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (isMultipart) {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        options.body = Buffer.concat(chunks);
+      } else if (req.body && Object.keys(req.body).length > 0) {
+        options.body = JSON.stringify(req.body);
+      }
     }
 
     const response = await fetch(targetUrl, options);
