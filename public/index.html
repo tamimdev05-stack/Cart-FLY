@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5.21">
+  <link rel="stylesheet" href="style.css?v=5.22">
   <script>
     (function() {
       try {
@@ -200,19 +200,10 @@
               </div>
             </div>
 
-            <!-- 3. Saved Mailboxes -->
-            <div class="dropdown-section">
-              <div class="dropdown-section-header">
-                <span>Saved Mailboxes</span>
-                <span id="savedCountBadge" class="count-pill">0</span>
-              </div>
-              <div id="dropdownRecentList" class="dropdown-recent-list"></div>
-            </div>
-
-            <!-- 4. Menu Actions -->
+            <!-- 3. Menu Actions -->
             <div class="dropdown-menu-actions">
               <button id="dropdownCreateNewBtn" class="dropdown-menu-item">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10"></circle>
                   <line x1="12" y1="8" x2="12" y2="16"></line>
                   <line x1="8" y1="12" x2="16" y2="12"></line>
@@ -221,18 +212,19 @@
               </button>
 
               <button id="dropdownLoginOtherBtn" class="dropdown-menu-item">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
                   <polyline points="10 17 15 12 10 7"></polyline>
                   <line x1="15" y1="12" x2="3" y2="12"></line>
                 </svg>
-                <span>Switch Account</span>
+                <span class="menu-item-label">Switch Account</span>
+                <span id="savedCountBadge" class="count-pill menu-count-pill">0</span>
               </button>
 
               <div class="menu-divider"></div>
 
               <button id="dropdownSignOutBtn" class="dropdown-menu-item text-danger">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                   <polyline points="16 17 21 12 16 7"></polyline>
                   <line x1="21" y1="12" x2="9" y2="12"></line>
@@ -614,6 +606,16 @@
 
         <!-- MODAL LOGIN FORM -->
         <form id="modalLoginForm" class="modal-form">
+          <!-- Saved Mailboxes Section (moved cleanly from profile dropdown) -->
+          <div id="modalSavedSection" class="modal-saved-section hidden">
+            <div class="modal-saved-header">
+              <span>Saved Mailboxes</span>
+              <span id="modalSavedCount" class="count-pill">0</span>
+            </div>
+            <div id="modalSavedList" class="modal-saved-list"></div>
+            <div class="modal-or-divider"><span>or sign in to another mailbox</span></div>
+          </div>
+
           <!-- Email Group -->
           <div class="input-field-group">
             <div class="input-icon">
@@ -874,6 +876,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=5.21"></script>
+  <script src="app.js?v=5.22"></script>
 </body>
 </html>

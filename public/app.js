@@ -1352,34 +1352,74 @@ function saveRecentAccount(account) {
 function renderRecentAccounts() {
   try {
     const list = JSON.parse(localStorage.getItem('mailtm_recent_accounts') || '[]');
-    savedCountBadge.textContent = list.length;
+    if (savedCountBadge) {
+      savedCountBadge.textContent = list.length;
+      savedCountBadge.style.display = list.length > 0 ? 'inline-flex' : 'none';
+    }
 
-    // Dropdown list
-    dropdownRecentList.innerHTML = '';
-    if (list.length === 0) {
-      dropdownRecentList.innerHTML = '<div style="color: var(--text-subtle); font-size: 11px; padding: 2px 0;">No other mailboxes saved.</div>';
-    } else {
-      list.forEach(acc => {
-        const isCurr = currentAccount && currentAccount.address.toLowerCase() === acc.address.toLowerCase();
-        const item = document.createElement('div');
-        item.className = 'saved-mailbox-chip' + (isCurr ? ' active' : '');
-        item.innerHTML = `
-          <span style="overflow:hidden; text-overflow:ellipsis; max-width:200px;">${acc.address}</span>
-          ${isCurr ? '<span style="color:#34D399; font-size:10px; font-weight:700;">Active</span>' : '<span style="color:var(--text-subtle); font-size:10px;">Switch</span>'}
-        `;
-        if (!isCurr) {
-          item.addEventListener('click', async () => {
-            toggleProfileDropdown(false);
-            if (acc.password) {
-              await loginAccount(acc.address, acc.password);
-            } else {
-              openModal('login');
-              modalLoginEmail.value = acc.address;
-            }
-          });
-        }
-        dropdownRecentList.appendChild(item);
-      });
+    // Legacy dropdown container (if present)
+    if (dropdownRecentList) {
+      dropdownRecentList.innerHTML = '';
+    }
+
+    // Switch Account modal saved mailboxes list
+    const modalSavedSection = document.getElementById('modalSavedSection');
+    const modalSavedList = document.getElementById('modalSavedList');
+    const modalSavedCount = document.getElementById('modalSavedCount');
+    if (modalSavedCount) modalSavedCount.textContent = list.length;
+
+    if (modalSavedSection && modalSavedList) {
+      modalSavedList.innerHTML = '';
+      if (list.length === 0) {
+        modalSavedSection.classList.add('hidden');
+      } else {
+        modalSavedSection.classList.remove('hidden');
+        list.forEach(acc => {
+          const isCurr = currentAccount && currentAccount.address.toLowerCase() === acc.address.toLowerCase();
+          const initial = (getShortName(acc.address).charAt(0) || 'M').toUpperCase();
+          const item = document.createElement('div');
+          item.className = 'modal-saved-item' + (isCurr ? ' active' : '');
+          item.innerHTML = `
+            <span class="modal-saved-avatar">${escapeHtml(initial)}</span>
+            <span class="modal-saved-addr" title="${escapeHtml(acc.address)}">${escapeHtml(acc.address)}</span>
+            <span class="modal-saved-status ${isCurr ? 'is-active' : 'is-switch'}">${isCurr ? 'Active' : 'Switch'}</span>
+            ${isCurr ? '' : '<button type="button" class="modal-saved-remove" title="Remove from saved list" aria-label="Remove saved account">×</button>'}
+          `;
+
+          const removeBtn = item.querySelector('.modal-saved-remove');
+          if (removeBtn) {
+            removeBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              try {
+                const updated = JSON.parse(localStorage.getItem('mailtm_recent_accounts') || '[]')
+                  .filter(a => a.address.toLowerCase() !== acc.address.toLowerCase());
+                localStorage.setItem('mailtm_recent_accounts', JSON.stringify(updated));
+                renderRecentAccounts();
+                showToast('Removed from saved accounts');
+              } catch (err) {}
+            });
+          }
+
+          if (!isCurr) {
+            item.addEventListener('click', async () => {
+              if (acc.password) {
+                try {
+                  await loginAccount(acc.address, acc.password);
+                  if (authModal) authModal.classList.add('hidden');
+                } catch (err) {
+                  showToast(err.message || 'Could not switch account. Please enter password.');
+                  if (modalLoginEmail) modalLoginEmail.value = acc.address;
+                  if (modalLoginPass) modalLoginPass.focus();
+                }
+              } else {
+                if (modalLoginEmail) modalLoginEmail.value = acc.address;
+                if (modalLoginPass) modalLoginPass.focus();
+              }
+            });
+          }
+          modalSavedList.appendChild(item);
+        });
+      }
     }
 
     // Landing chips (if present)

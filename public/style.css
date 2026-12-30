@@ -7488,3 +7488,259 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
     height: 110px;
   }
 }
+
+
+/* ==========================================================================
+   POLISHED PROFILE DROPDOWN & SWITCH-ACCOUNT SAVED MAILBOXES (v5.22)
+   ========================================================================== */
+
+.profile-dropdown {
+  width: 320px !important;
+  padding: 8px !important;
+  border-radius: 15px !important;
+  border: 1px solid var(--mf-line) !important;
+  background: var(--mf-surface) !important;
+  box-shadow: var(--mf-shadow-md) !important;
+}
+
+.dropdown-user-card {
+  padding: 10px 10px 12px !important;
+  border-bottom: 1px solid var(--mf-line) !important;
+  gap: 11px !important;
+}
+
+.dropdown-settings-card {
+  margin: 8px 0 !important;
+  padding: 2px 4px !important;
+  border-radius: 11px !important;
+  background: var(--mf-bg) !important;
+  border: 1px solid var(--mf-line) !important;
+}
+
+.dropdown-setting-row {
+  padding: 9px 8px !important;
+  gap: 8px !important;
+}
+
+.setting-icon-box.recovery-ico,
+.setting-icon-box.key-ico {
+  background: var(--mf-surface) !important;
+  border: 1px solid var(--mf-line) !important;
+  color: var(--mf-ink) !important;
+  border-radius: 8px !important;
+  width: 28px !important;
+  height: 28px !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
+.dropdown-menu-actions {
+  padding: 2px 0 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+.dropdown-menu-item {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 9px 11px !important;
+  border-radius: 9px !important;
+  font-size: 13.5px !important;
+  font-weight: 550 !important;
+  color: var(--mf-ink) !important;
+  background: transparent !important;
+  border: none !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+.dropdown-menu-item svg {
+  color: var(--mf-muted) !important;
+  flex-shrink: 0 !important;
+  transition: color 0.14s ease !important;
+}
+
+.dropdown-menu-item:hover {
+  background: var(--mf-hover) !important;
+  color: var(--mf-ink) !important;
+}
+
+.dropdown-menu-item:hover svg {
+  color: var(--mf-ink) !important;
+}
+
+.menu-item-label {
+  flex: 1;
+  text-align: left;
+}
+
+.menu-count-pill {
+  margin-left: auto;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  min-width: 20px !important;
+  height: 18px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  background: var(--mf-hover) !important;
+  color: var(--mf-muted) !important;
+}
+
+.dropdown-menu-item:hover .menu-count-pill {
+  background: var(--mf-surface) !important;
+  color: var(--mf-ink) !important;
+}
+
+.menu-divider {
+  height: 1px !important;
+  background: var(--mf-line) !important;
+  margin: 5px 4px !important;
+}
+
+.dropdown-menu-item.text-danger svg {
+  color: var(--mf-danger) !important;
+}
+
+/* Saved Mailboxes Inside Switch Account Modal */
+.modal-saved-section {
+  margin-bottom: 14px;
+}
+
+.modal-saved-section.hidden {
+  display: none !important;
+}
+
+.modal-saved-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mf-muted);
+  margin-bottom: 8px;
+}
+
+.modal-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 184px;
+  overflow-y: auto;
+}
+
+.modal-saved-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--mf-bg);
+  border: 1px solid var(--mf-line);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.modal-saved-item:hover {
+  background: var(--mf-hover);
+  border-color: var(--mf-line-strong);
+}
+
+.modal-saved-item.active {
+  border-color: var(--mf-ink);
+  background: var(--mf-side);
+  cursor: default;
+}
+
+.modal-saved-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--mf-surface);
+  border: 1px solid var(--mf-line);
+  color: var(--mf-ink);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.modal-saved-addr {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mf-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modal-saved-status {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.modal-saved-status.is-active {
+  color: var(--mf-ok);
+  background: var(--mf-ok-bg);
+  border: 1px solid var(--mf-ok-line);
+}
+
+.modal-saved-status.is-switch {
+  color: var(--mf-muted);
+}
+
+.modal-saved-item:hover .modal-saved-status.is-switch {
+  color: var(--mf-ink);
+}
+
+.modal-saved-remove {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--mf-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.modal-saved-remove:hover {
+  background: var(--mf-danger-bg);
+  color: var(--mf-danger);
+}
+
+.modal-or-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+  font-size: 11px;
+  color: var(--mf-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+.modal-or-divider::before,
+.modal-or-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--mf-line);
+}
