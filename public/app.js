@@ -18,7 +18,7 @@ function updateUnreadCountBadge() {
   }
 }
 
-// Mailflux Client
+// Coveset Client
 let currentAccount = null;
 let messages = [];
 let activeMessageId = null;
@@ -944,7 +944,7 @@ function renderActiveSession() {
     if (inboxWorkspace) inboxWorkspace.classList.remove('hidden');
     if (navSearchContainer) navSearchContainer.classList.remove('hidden');
   }
-  document.title = `${shortHandle} — Mailflux Workspace`;
+  document.title = `${shortHandle} — Coveset Workspace`;
 
   renderRecentAccounts();
 
@@ -1067,7 +1067,7 @@ function signOut() {
   if (mfPw) mfPw.value = '';
   const mfCpw = document.getElementById('mfConfirmPassword');
   if (mfCpw) mfCpw.value = '';
-  showToast('Signed out of MailFlux');
+  showToast('Signed out of Coveset');
 }
 
 function setupLandingUserAuth() {
@@ -1171,13 +1171,13 @@ function setupLandingUserAuth() {
 
     clearErrors();
     if (heading) heading.textContent = isSignup ? 'Create account' : 'Welcome back';
-    if (intro) intro.textContent = isSignup ? 'Set up your Mailflux account.' : 'Log in to your Mailflux account.';
+    if (intro) intro.textContent = isSignup ? 'Set up your Coveset account.' : 'Log in to your Coveset account.';
     if (nameField) nameField.hidden = !isSignup;
     if (confirmField) confirmField.hidden = !isSignup;
     if (loginOptions) loginOptions.hidden = isSignup;
     if (signupOptions) signupOptions.hidden = !isSignup;
     if (submitLabel) submitLabel.textContent = isSignup ? 'Create account' : 'Log in';
-    if (switchPrompt) switchPrompt.textContent = isSignup ? 'Already have an account?' : 'New to Mailflux?';
+    if (switchPrompt) switchPrompt.textContent = isSignup ? 'Already have an account?' : 'New to Coveset?';
     if (switchBtn) switchBtn.textContent = isSignup ? 'Log in' : 'Create an account';
 
     emailInput.placeholder = 'yourname';
@@ -1207,7 +1207,7 @@ function setupLandingUserAuth() {
     }
 
     updateEmailSuffixVisibility();
-    document.title = isSignup ? 'Mailflux — Create account' : 'Mailflux — Log in';
+    document.title = isSignup ? 'Coveset — Create account' : 'Coveset — Log in';
   }
 
   window.showLandingTab = function(tab) {
@@ -1280,7 +1280,7 @@ function setupLandingUserAuth() {
     forgotBtn.addEventListener('click', () => {
       const rawEmail = (emailInput.value || '').trim();
       const prefill = rawEmail
-        ? (rawEmail.includes('@') ? rawEmail : `${rawEmail.toLowerCase()}@mailflux.online`)
+        ? (rawEmail.includes('@') ? rawEmail : `${rawEmail.toLowerCase()}@coveset.com`)
         : '';
       openRecoveryModal(prefill);
     });
@@ -1304,7 +1304,7 @@ function setupLandingUserAuth() {
 
       const fullEmail = rawUser.includes('@')
         ? rawUser.toLowerCase()
-        : `${rawUser.toLowerCase()}@mailflux.online`;
+        : `${rawUser.toLowerCase()}@coveset.com`;
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fullEmail)) {
         if (emailField) emailField.classList.add('is-error');
@@ -1390,7 +1390,7 @@ function setupLandingUserAuth() {
     if (submitLabel) submitLabel.textContent = 'Creating account...';
 
     try {
-      await createAccount(cleanUser, 'mailflux.online', pass.trim(), '', confirmPass.trim(), fullName);
+      await createAccount(cleanUser, 'coveset.com', pass.trim(), '', confirmPass.trim(), fullName);
     } catch (err) {
       if (emailField) emailField.classList.add('is-error');
       showNotice(err.message || 'Failed to create account.');
@@ -1414,7 +1414,7 @@ function switchModalTab(tab) {
     modalCreateForm.classList.add('active');
     modalLoginForm.classList.remove('active');
     if (modalTitleEl) modalTitleEl.textContent = 'Create Mailbox';
-    if (modalSubheadEl) modalSubheadEl.textContent = 'Set up your new @mailflux.online address';
+    if (modalSubheadEl) modalSubheadEl.textContent = 'Set up your new @coveset.com address';
     setTimeout(() => (modalRegFullName || modalRegUsername)?.focus(), 50);
   } else {
     modalTabLogin.classList.add('active');
@@ -1432,7 +1432,8 @@ function openModal(tab = 'create') {
   if (modalRegDomainSelect) {
     if (!modalRegDomainSelect.options || modalRegDomainSelect.options.length === 0) {
       modalRegDomainSelect.innerHTML = `
-        <option value="mailflux.online" selected>mailflux.online</option>
+        <option value="coveset.com" selected>coveset.com</option>
+        <option value="mailflux.online">mailflux.online</option>
       `;
     } else if (currentActiveDomain) {
       modalRegDomainSelect.value = currentActiveDomain;
@@ -2335,7 +2336,7 @@ if (btnRecFindAccount) {
   btnRecFindAccount.addEventListener('click', async () => {
     const address = recMailboxInput ? recMailboxInput.value.trim() : '';
     if (!address || !address.includes('@')) {
-      showToast('Please enter a valid MailFlux address.');
+      showToast('Please enter a valid Coveset address.');
       return;
     }
 
@@ -2668,7 +2669,7 @@ function openSettingsPage(tab = 'general', updateUrl = true) {
   renderProfileAvatars();
   switchSettingsTab(tab);
   if (updateUrl) updateWorkspaceUrl('settings', null);
-  document.title = `Settings — Mailflux Workspace`;
+  document.title = `Settings — Coveset Workspace`;
 }
 
 function closeSettingsPage() {
@@ -2680,7 +2681,7 @@ function closeSettingsPage() {
     if (navSearchContainer) navSearchContainer.classList.remove('hidden');
     updateWorkspaceUrl(currentFolder, activeMessageId);
     const shortHandle = getShortName(currentAccount.address);
-    document.title = `${shortHandle} — Mailflux Workspace`;
+    document.title = `${shortHandle} — Coveset Workspace`;
   }
 }
 
@@ -2790,7 +2791,7 @@ function notifyNewIncomingMail(latestMsg, count) {
   if (isBrowserNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
       const sender = latestMsg.from?.name || latestMsg.from?.address || 'New email';
-      const title = count > 1 ? `${count} new emails in Mailflux` : `New email from ${sender}`;
+      const title = count > 1 ? `${count} new emails in Coveset` : `New email from ${sender}`;
       const n = new Notification(title, {
         body: latestMsg.subject || '(No Subject)',
         icon: '/icon-192.png'

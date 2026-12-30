@@ -7,8 +7,8 @@
 
 import PostalMime from 'postal-mime';
 
-const ALLOWED_DOMAINS = ['mailflux.online', 'freelancingaid.online']; // Legacy login & inbound mail supported
-const SIGNUP_DOMAINS = ['mailflux.online']; // New signups restricted to mailflux.online only
+const ALLOWED_DOMAINS = ['coveset.com', 'mailflux.online', 'freelancingaid.online']; // Legacy login & inbound mail supported
+const SIGNUP_DOMAINS = ['coveset.com', 'mailflux.online']; // New signups supported on coveset.com (primary) & mailflux.online
 
 // Helper: D1 + KV Hybrid Smart Storage (100,000 writes/day, 5,000,000 reads/day, 100% strongly consistent)
 function createSmartEnv(rawEnv) {
@@ -726,7 +726,7 @@ export default {
 
       function extractAllDomainEmails(str) {
         if (!str || typeof str !== 'string') return [];
-        const matches = str.match(/[a-zA-Z0-9._%+-]+@(?:mailflux\.online|freelancingaid\.online)/gi) || [];
+        const matches = str.match(/[a-zA-Z0-9._%+-]+@(?:coveset\.com|mailflux\.online|freelancingaid\.online)/gi) || [];
         return matches.map(e => e.toLowerCase().trim());
       }
 
@@ -828,7 +828,7 @@ export default {
       const addRecipientCandidate = (addr) => {
         const cl = extractCleanEmail(addr);
         if (!cl) return;
-        if (cl.endsWith('@mailflux.online') || cl.endsWith('@freelancingaid.online')) {
+        if (cl.endsWith('@coveset.com') || cl.endsWith('@mailflux.online') || cl.endsWith('@freelancingaid.online')) {
           targetRecipients.add(cl);
           // Also resolve plus-addressing (e.g. user+tag@domain.com -> user@domain.com)
           const [localPart, domainPart] = cl.split('@');
@@ -961,6 +961,18 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders() });
     }
 
+    // Redirect legacy web host (mailflux.online) & www.coveset.com -> coveset.com (301)
+    // Keep /api/* unredirected so existing API clients/CORS calls never break
+    const reqHost = (url.hostname || '').toLowerCase();
+    const isApiRequest = url.pathname.startsWith('/api/') || url.pathname === '/api';
+    if (
+      !isApiRequest &&
+      (method === 'GET' || method === 'HEAD') &&
+      (reqHost === 'mailflux.online' || reqHost === 'www.mailflux.online' || reqHost === 'www.coveset.com')
+    ) {
+      return Response.redirect(`https://coveset.com${url.pathname}${url.search}`, 301);
+    }
+
     // Serve SPA index.html for clean frontend routes (/u/<id>/inbox, /signin, /create, etc.)
     if (
       rawEnv.ASSETS &&
@@ -984,25 +996,32 @@ export default {
       if (pathname === '/' || pathname === '/health') {
         return jsonResponse({
           success: true,
-          status: 'Mailflux Multi-Domain Edge Mail Service Active',
+          status: 'Coveset Multi-Domain Edge Mail Service Active',
           domains: ALLOWED_DOMAINS
         });
       }
 
-      // 1. Domains endpoint (Only mailflux.online offered for new signups; legacy freelancingaid.online still logs in)
+      // 1. Domains endpoint (coveset.com primary; mailflux.online also available; legacy freelancingaid.online still logs in)
       if (pathname === '/domains' && method === 'GET') {
         return jsonResponse({
           success: true,
           domains: [
             {
               id: 'domain_1',
+              domain: 'coveset.com',
+              isActive: true,
+              isPrivate: false,
+              createdAt: '2026-12-30T00:00:00Z'
+            },
+            {
+              id: 'domain_2',
               domain: 'mailflux.online',
               isActive: true,
               isPrivate: false,
               createdAt: '2026-01-01T00:00:00Z'
             }
           ],
-          activeDomain: 'mailflux.online',
+          activeDomain: 'coveset.com',
           lastUpdated: new Date().toISOString()
         });
       }
@@ -1277,7 +1296,7 @@ export default {
           const emailHtml = `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #0b0f19; color: #ffffff; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1);">
               <div style="text-align: center; margin-bottom: 24px;">
-                <h1 style="font-size: 24px; font-weight: 800; margin: 0; color: #60a5fa;">MailFlux</h1>
+                <h1 style="font-size: 24px; font-weight: 800; margin: 0; color: #60a5fa;">Coveset</h1>
                 <p style="font-size: 13px; color: #94a3b8; margin-top: 4px;">Password Recovery Request</p>
               </div>
               <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
@@ -1285,7 +1304,7 @@ export default {
                 <div style="font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #60a5fa; margin: 18px 0; font-family: monospace;">${otpCode}</div>
                 <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">This code will expire in 10 minutes. If you did not request this, please ignore this email.</p>
               </div>
-              <p style="font-size: 12px; color: #475569; text-align: center; margin: 0;">MailFlux Cloud Mailbox &bull; Security Center</p>
+              <p style="font-size: 12px; color: #475569; text-align: center; margin: 0;">Coveset Cloud Mailbox &bull; Security Center</p>
             </div>
           `;
 
@@ -1293,10 +1312,10 @@ export default {
           if (env.EMAIL && typeof env.EMAIL.send === 'function') {
             try {
               await env.EMAIL.send({
-                from: { email: 'security@mailflux.online', name: 'MailFlux Security' },
+                from: { email: 'security@mailflux.online', name: 'Coveset Security' },
                 to: recoveryEmail.trim(),
-                subject: `MailFlux Reset Code: ${otpCode}`,
-                text: `Your MailFlux password reset code for ${cleanAddress} is: ${otpCode}\n\nThis code expires in 10 minutes.`,
+                subject: `Coveset Reset Code: ${otpCode}`,
+                text: `Your Coveset password reset code for ${cleanAddress} is: ${otpCode}\n\nThis code expires in 10 minutes.`,
                 html: emailHtml
               });
               otpSent = true;
@@ -1314,9 +1333,9 @@ export default {
                 'accept': 'application/json'
               },
               body: JSON.stringify({
-                sender: { name: 'MailFlux Security', email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online' },
+                sender: { name: 'Coveset Security', email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online' },
                 to: [{ email: recoveryEmail.trim() }],
-                subject: `MailFlux Reset Code: ${otpCode}`,
+                subject: `Coveset Reset Code: ${otpCode}`,
                 htmlContent: emailHtml
               })
             });
@@ -1850,7 +1869,7 @@ export default {
 
           // If recipient is a Mailflux/freelancingaid mailbox, deposit directly into recipient's inbox
           const recipientClean = to.trim().toLowerCase();
-          if (recipientClean.endsWith('@mailflux.online') || recipientClean.endsWith('@freelancingaid.online')) {
+          if (recipientClean.endsWith('@coveset.com') || recipientClean.endsWith('@mailflux.online') || recipientClean.endsWith('@freelancingaid.online')) {
             const recipientInboxKey = `inbox:${recipientClean}`;
             const inboxMsg = {
               id: sentMsgId,

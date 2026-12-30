@@ -1,8 +1,8 @@
-# Robots.txt for Mailflux
+# Robots.txt for Coveset
 User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /.netlify/
 
 # Sitemap location
-Sitemap: https://mailflux.online/sitemap.xml
+Sitemap: https://coveset.com/sitemap.xml
