@@ -1263,8 +1263,7 @@ function openModal(tab = 'create') {
   if (modalRegDomainSelect) {
     if (!modalRegDomainSelect.options || modalRegDomainSelect.options.length === 0) {
       modalRegDomainSelect.innerHTML = `
-        <option value="mailflux.online" ${currentActiveDomain === 'mailflux.online' ? 'selected' : ''}>mailflux.online</option>
-        <option value="freelancingaid.online" ${currentActiveDomain === 'freelancingaid.online' ? 'selected' : ''}>freelancingaid.online</option>
+        <option value="mailflux.online" selected>mailflux.online</option>
       `;
     } else if (currentActiveDomain) {
       modalRegDomainSelect.value = currentActiveDomain;

@@ -7,7 +7,8 @@
 
 import PostalMime from 'postal-mime';
 
-const ALLOWED_DOMAINS = ['mailflux.online', 'freelancingaid.online'];
+const ALLOWED_DOMAINS = ['mailflux.online', 'freelancingaid.online']; // Legacy login & inbound mail supported
+const SIGNUP_DOMAINS = ['mailflux.online']; // New signups restricted to mailflux.online only
 
 // Helper: D1 + KV Hybrid Smart Storage (100,000 writes/day, 5,000,000 reads/day, 100% strongly consistent)
 function createSmartEnv(rawEnv) {
@@ -950,7 +951,7 @@ export default {
         });
       }
 
-      // 1. Domains endpoint (Supports both mailflux.online and freelancingaid.online)
+      // 1. Domains endpoint (Only mailflux.online offered for new signups; legacy freelancingaid.online still logs in)
       if (pathname === '/domains' && method === 'GET') {
         return jsonResponse({
           success: true,
@@ -958,13 +959,6 @@ export default {
             {
               id: 'domain_1',
               domain: 'mailflux.online',
-              isActive: true,
-              isPrivate: false,
-              createdAt: '2026-01-01T00:00:00Z'
-            },
-            {
-              id: 'domain_2',
-              domain: 'freelancingaid.online',
               isActive: true,
               isPrivate: false,
               createdAt: '2026-01-01T00:00:00Z'
@@ -1004,10 +998,15 @@ export default {
           return jsonResponse({ success: false, error: 'Password must be at least 6 characters long.' }, 400);
         }
 
-        // Validate domain against allowed domains
+        // Validate domain against SIGNUP_DOMAINS (new accounts only on mailflux.online)
         let chosenDomain = (domain || '').trim().toLowerCase();
-        if (!ALLOWED_DOMAINS.includes(chosenDomain)) {
-          chosenDomain = ALLOWED_DOMAINS[0];
+        if (!chosenDomain) {
+          chosenDomain = SIGNUP_DOMAINS[0];
+        } else if (!SIGNUP_DOMAINS.includes(chosenDomain)) {
+          return jsonResponse({
+            success: false,
+            error: `New accounts can only be created on @${SIGNUP_DOMAINS[0]}. Existing @freelancingaid.online accounts can still sign in.`
+          }, 403);
         }
 
         let cleanRecovery = null;
