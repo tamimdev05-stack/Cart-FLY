@@ -124,6 +124,7 @@ const modalTabCreate = document.getElementById('modalTabCreate');
 const modalTabLogin = document.getElementById('modalTabLogin');
 const modalCreateForm = document.getElementById('modalCreateForm');
 const modalLoginForm = document.getElementById('modalLoginForm');
+const modalRegFullName = document.getElementById('modalRegFullName');
 const modalRegUsername = document.getElementById('modalRegUsername');
 const modalRegDomainSelect = document.getElementById('modalRegDomainSelect');
 const modalRegPassword = document.getElementById('modalRegPassword');
@@ -542,6 +543,7 @@ function setupEventHandlers() {
   if (modalCreateForm) {
     modalCreateForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const fullName = modalRegFullName ? modalRegFullName.value.trim() : '';
       const user = modalRegUsername.value.trim();
       const dom = modalRegDomainSelect.value;
       const pass = modalRegPassword.value.trim();
@@ -559,7 +561,7 @@ function setupEventHandlers() {
         btn.innerHTML = '<span>Creating...</span>';
       }
       try {
-        await createAccount(user, dom, pass, '', confirmPass);
+        await createAccount(user, dom, pass, '', confirmPass, fullName);
         authModal.classList.add('hidden');
         modalCreateForm.reset();
       } catch(err) {
@@ -1302,9 +1304,9 @@ function switchModalTab(tab) {
     modalTabLogin.classList.remove('active');
     modalCreateForm.classList.add('active');
     modalLoginForm.classList.remove('active');
-    if (modalTitleEl) modalTitleEl.textContent = 'Create Permanent Mailbox';
-    if (modalSubheadEl) modalSubheadEl.textContent = 'Set up your personal address on our official domains';
-    setTimeout(() => modalRegUsername && modalRegUsername.focus(), 50);
+    if (modalTitleEl) modalTitleEl.textContent = 'Create Mailbox';
+    if (modalSubheadEl) modalSubheadEl.textContent = 'Set up your new @mailflux.online address';
+    setTimeout(() => (modalRegFullName || modalRegUsername)?.focus(), 50);
   } else {
     modalTabLogin.classList.add('active');
     modalTabCreate.classList.remove('active');
