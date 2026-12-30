@@ -4408,7 +4408,6 @@ button:focus,
    HIDE PROFILE AVATAR CIRCLE (G / U) IN NAVBAR & DROPDOWN
    ========================================================================== */
 .avatar-circle,
-#navAvatar,
 .dropdown-avatar-circle,
 #dropdownAvatar {
   display: none !important;
@@ -5049,7 +5048,7 @@ button:focus,
 
 .setting-password-val.pwd-masked {
   letter-spacing: 1px !important;
-  color: #cbd5e1 !important;
+  color: var(--mf-ink) !important;
 }
 
 .btn-setting-action {
@@ -8103,6 +8102,7 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
   border-color: var(--mf-line-strong) !important;
 }
 
+.profile-avatar-btn.mf-account-pill #navAvatar,
 .profile-avatar-btn.mf-account-pill .profile-user-icon {
   width: 30px !important;
   height: 30px !important;
@@ -8117,6 +8117,7 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
   line-height: 1 !important;
   overflow: hidden !important;
   flex-shrink: 0 !important;
+  border: none !important;
 }
 
 .profile-avatar-btn.mf-account-pill:hover .profile-user-icon {
@@ -8156,4 +8157,19 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
   .profile-avatar-btn.mf-account-pill .chevron-icon {
     display: none !important;
   }
+}
+
+/* Align dropdown settings rows cleanly with header & menu edges (v5.27) */
+.dropdown-settings-card {
+  margin: 8px 2px !important;
+  padding: 2px 0 !important;
+}
+
+.dropdown-setting-row {
+  padding: 8px 8px !important;
+}
+
+.setting-password-val.pwd-masked,
+.pwd-masked {
+  color: var(--mf-ink) !important;
 }
