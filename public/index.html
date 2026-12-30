@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5.27">
+  <link rel="stylesheet" href="style.css?v=5.28">
   <script>
     (function() {
       try {
@@ -160,12 +160,11 @@
                   <button type="button" id="btnRemoveAvatar" class="avatar-text-action avatar-remove hidden">Remove</button>
                 </div>
               </div>
-              <button id="dropdownCopyEmailBtn" class="btn-copy-address-pill" title="Copy email address" aria-label="Copy email address">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <button type="button" id="dropdownCopyEmailBtn" class="btn-copy-address-pill mf-icon-sq-btn" title="Copy email address" aria-label="Copy email address">
+                <svg id="dropdownCopyEmailIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                   <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                 </svg>
-                <span id="dropdownCopyEmailText">Copy</span>
               </button>
             </div>
 
@@ -184,7 +183,12 @@
                     <span id="dropdownRecoveryEmail" class="chip-email">Not Set</span>
                   </div>
                 </div>
-                <button type="button" id="btnEditRecoveryEmail" class="btn-setting-action" title="Set or change recovery email">Edit</button>
+                <button type="button" id="btnEditRecoveryEmail" class="btn-setting-action mf-icon-sq-btn" title="Add recovery email" aria-label="Add or change recovery email">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                </button>
               </div>
 
               <!-- Password Row -->
@@ -202,7 +206,7 @@
                   </div>
                 </div>
                 <div class="setting-actions-inline">
-                  <button type="button" id="dropdownCopyPassBtn" class="btn-setting-copy" title="Copy password" aria-label="Copy password">
+                  <button type="button" id="dropdownCopyPassBtn" class="btn-setting-copy mf-icon-sq-btn" title="Copy password" aria-label="Copy password">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                       <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -888,6 +892,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=5.27"></script>
+  <script src="app.js?v=5.28"></script>
 </body>
 </html>

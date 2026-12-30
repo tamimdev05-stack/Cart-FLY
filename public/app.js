@@ -238,15 +238,18 @@ function setupEventHandlers() {
 
 
   // Dropdown Copy Email
+  const COPY_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+  const CHECK_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
   if (dropdownCopyEmailBtn) {
     dropdownCopyEmailBtn.addEventListener('click', () => {
       if (!currentAccount) return;
       navigator.clipboard.writeText(currentAccount.address);
-      if (dropdownCopyEmailText) dropdownCopyEmailText.innerText = 'Copied!';
+      dropdownCopyEmailBtn.innerHTML = CHECK_ICON_SVG;
       showToast('Email address copied!');
       setTimeout(() => {
-        if (dropdownCopyEmailText) dropdownCopyEmailText.innerText = 'Copy';
-      }, 1800);
+        dropdownCopyEmailBtn.innerHTML = COPY_ICON_SVG;
+      }, 1500);
     });
   }
 
@@ -272,7 +275,11 @@ function setupEventHandlers() {
     dropdownCopyPassBtn.addEventListener('click', () => {
       if (!currentAccount) return;
       navigator.clipboard.writeText(currentAccount.password || '');
+      dropdownCopyPassBtn.innerHTML = CHECK_ICON_SVG;
       showToast('Password copied to clipboard!');
+      setTimeout(() => {
+        dropdownCopyPassBtn.innerHTML = COPY_ICON_SVG;
+      }, 1500);
     });
   }
 
@@ -850,7 +857,10 @@ function renderActiveSession() {
     dropdownRecoveryEmail.textContent = rawRecMail ? maskEmail(rawRecMail) : 'Not Set';
     dropdownRecoveryEmail.title = rawRecMail ? 'Recovery email configured' : 'Click to set recovery email';
     if (btnEditRecoveryEmail) {
-      btnEditRecoveryEmail.textContent = rawRecMail ? 'Change' : '+ Add';
+      btnEditRecoveryEmail.innerHTML = rawRecMail
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>'
+        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+      btnEditRecoveryEmail.title = rawRecMail ? 'Change recovery email' : 'Add recovery email';
     }
   }
 
@@ -2444,7 +2454,10 @@ if (btnSaveRecoveryEmail) {
 
       const dropdownRecoveryEmail = document.getElementById('dropdownRecoveryEmail');
       if (dropdownRecoveryEmail) dropdownRecoveryEmail.textContent = maskEmail(email);
-      if (btnEditRecoveryEmail) btnEditRecoveryEmail.textContent = 'Change';
+      if (btnEditRecoveryEmail) {
+        btnEditRecoveryEmail.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
+        btnEditRecoveryEmail.title = 'Change recovery email';
+      }
 
       closeSetRecoveryModal();
       showToast('Recovery email updated');

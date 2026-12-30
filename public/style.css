@@ -8173,3 +8173,43 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
 .pwd-masked {
   color: var(--mf-ink) !important;
 }
+
+/* Symmetrical 34x34 icon-only action buttons in profile dropdown (v5.28) */
+.mf-icon-sq-btn,
+#dropdownCopyEmailBtn.mf-icon-sq-btn,
+#btnEditRecoveryEmail.mf-icon-sq-btn,
+#dropdownCopyPassBtn.mf-icon-sq-btn {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  padding: 0 !important;
+  border-radius: 9px !important;
+  display: grid !important;
+  place-items: center !important;
+  background: var(--mf-surface) !important;
+  border: 1px solid var(--mf-line) !important;
+  color: var(--mf-ink) !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease !important;
+}
+
+.mf-icon-sq-btn:hover,
+#dropdownCopyEmailBtn.mf-icon-sq-btn:hover,
+#btnEditRecoveryEmail.mf-icon-sq-btn:hover,
+#dropdownCopyPassBtn.mf-icon-sq-btn:hover {
+  background: var(--mf-hover) !important;
+  border-color: var(--mf-line-strong) !important;
+}
+
+.mf-icon-sq-btn svg {
+  width: 15px !important;
+  height: 15px !important;
+  stroke: currentColor !important;
+  color: var(--mf-ink) !important;
+}
+
+#btnEditRecoveryEmail.mf-icon-sq-btn svg {
+  width: 16px !important;
+  height: 16px !important;
+}
