@@ -86,6 +86,8 @@ function getSearchQuery() {
 // Folder State & Elements
 let currentFolder = 'inbox'; // 'inbox' | 'sent'
 let sentMessages = [];
+let hasLoadedInboxOnce = false;
+let hasLoadedSentOnce = false;
 const tabInbox = document.getElementById('tabInbox');
 const tabSent = document.getElementById('tabSent');
 const sentBadge = document.getElementById('sentBadge');
@@ -846,13 +848,18 @@ function renderActiveSession() {
   renderRecentAccounts();
 
   // Restore local cached messages instantly
+  hasLoadedInboxOnce = false;
+  hasLoadedSentOnce = false;
   const cachedMsgs = loadCachedMessages(currentAccount.address);
   if (cachedMsgs && cachedMsgs.length > 0) {
     messages = cachedMsgs;
+    hasLoadedInboxOnce = true;
     renderMessagesList(getSearchQuery());
   } else {
     messages = [];
-    if (messagesContainer) messagesContainer.innerHTML = '';
+    if (messagesContainer) {
+      messagesContainer.innerHTML = `<div class="empty-state-list"><h4>Loading inbox…</h4><p>Syncing your latest messages.</p></div>`;
+    }
     if (typeof updateUnreadCountBadge === 'function') updateUnreadCountBadge();
   }
 
@@ -1577,6 +1584,7 @@ async function fetchMessages() {
       });
 
       // Persist to local cache
+      hasLoadedInboxOnce = true;
       saveCachedMessages(currentAccount.address, messages);
 
       if (currentFolder === 'inbox') {
@@ -1587,7 +1595,11 @@ async function fetchMessages() {
       updateCloudStorageWidget();
     }
   } catch(err) {
+    hasLoadedInboxOnce = true;
     console.error('Fetch error:', err);
+    if (currentFolder === 'inbox' && (!messages || messages.length === 0)) {
+      renderMessagesList(getSearchQuery());
+    }
   }
 }
 
@@ -1600,6 +1612,7 @@ async function fetchSentMessages() {
       }
     });
     const data = await res.json();
+    hasLoadedSentOnce = true;
     if (data.success && Array.isArray(data.messages)) {
       sentMessages = data.messages;
       if (sentBadge) {
@@ -1612,7 +1625,11 @@ async function fetchSentMessages() {
       }
     }
   } catch(e) {
+    hasLoadedSentOnce = true;
     console.warn('Fetch sent error:', e);
+    if (currentFolder === 'sent' && (!sentMessages || sentMessages.length === 0)) {
+      renderMessagesList(getSearchQuery());
+    }
   }
 }
 
@@ -1664,6 +1681,16 @@ function renderMessagesList(filterText = '') {
 
   if (filtered.length === 0) {
     const isSent = currentFolder === 'sent';
+    const isStillLoading = isSent ? !hasLoadedSentOnce : !hasLoadedInboxOnce;
+    if (currentList.length === 0 && isStillLoading) {
+      messagesContainer.innerHTML = `
+        <div class="empty-state-list">
+          <h4>${isSent ? 'Loading sent mail…' : 'Loading inbox…'}</h4>
+          <p>Syncing your latest messages.</p>
+        </div>
+      `;
+      return;
+    }
     messagesContainer.innerHTML = `
       <div class="empty-state-list">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
