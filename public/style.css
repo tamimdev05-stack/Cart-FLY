@@ -8920,3 +8920,56 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
     align-self: stretch;
   }
 }
+
+
+/* ==========================================================================
+   COVESET THEME-AWARE TRANSPARENT LOGO MARKS (v5.35)
+   ========================================================================== */
+
+.coveset-logo {
+  display: block;
+  object-fit: contain;
+  background: transparent;
+  flex-shrink: 0;
+  user-select: none;
+  pointer-events: none;
+}
+
+.coveset-logo-auth {
+  width: 38px;
+  height: 38px;
+}
+
+.coveset-logo-nav {
+  width: 30px;
+  height: 30px;
+}
+
+html[data-theme="light"] .coveset-logo-light,
+:root .coveset-logo-light {
+  display: block;
+}
+
+html[data-theme="light"] .coveset-logo-dark,
+:root .coveset-logo-dark {
+  display: none;
+}
+
+html[data-theme="dark"] .coveset-logo-light {
+  display: none;
+}
+
+html[data-theme="dark"] .coveset-logo-dark {
+  display: block;
+}
+
+@media (max-width: 600px) {
+  .coveset-logo-auth {
+    width: 32px;
+    height: 32px;
+  }
+  .coveset-logo-nav {
+    width: 26px;
+    height: 26px;
+  }
+}
