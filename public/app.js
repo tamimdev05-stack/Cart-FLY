@@ -126,6 +126,8 @@ const modalRegUsername = document.getElementById('modalRegUsername');
 const modalRegDomainSelect = document.getElementById('modalRegDomainSelect');
 const modalRegPassword = document.getElementById('modalRegPassword');
 const modalToggleRegPass = document.getElementById('modalToggleRegPass');
+const modalRegPasswordConfirm = document.getElementById('modalRegPasswordConfirm');
+const modalToggleRegPassConfirm = document.getElementById('modalToggleRegPassConfirm');
 const modalLoginEmail = document.getElementById('modalLoginEmail');
 const modalLoginPass = document.getElementById('modalLoginPass');
 const modalToggleLoginPass = document.getElementById('modalToggleLoginPass');
@@ -466,22 +468,39 @@ function setupEventHandlers() {
     });
   }
 
+  if (modalToggleRegPassConfirm && modalRegPasswordConfirm) {
+    modalToggleRegPassConfirm.addEventListener('click', () => {
+      const isP = modalRegPasswordConfirm.type === 'password';
+      modalRegPasswordConfirm.type = isP ? 'text' : 'password';
+      modalToggleRegPassConfirm.innerHTML = isP
+        ? '<svg class="eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>'
+        : '<svg class="eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+    });
+  }
+
   if (modalCreateForm) {
     modalCreateForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = modalRegUsername.value.trim();
       const dom = modalRegDomainSelect.value;
       const pass = modalRegPassword.value.trim();
-      if (!user || !pass || pass.length < 6) return alert('Username & password (min 6 chars) required.');
-      
+      const confirmPass = modalRegPasswordConfirm ? modalRegPasswordConfirm.value.trim() : pass;
+      if (!user || !pass || pass.length < 6) return showToast('Username & password (min 6 chars) required.');
+      if (pass !== confirmPass) {
+        showToast('Passwords do not match. Please re-enter both passwords.');
+        if (modalRegPasswordConfirm) modalRegPasswordConfirm.focus();
+        return;
+      }
+
       const btn = document.getElementById('modalSubmitCreateBtn');
       if (btn) {
         btn.disabled = true;
         btn.innerHTML = '<span>Creating...</span>';
       }
       try {
-        await createAccount(user, dom, pass);
+        await createAccount(user, dom, pass, '', confirmPass);
         authModal.classList.add('hidden');
+        modalCreateForm.reset();
       } catch(err) {
         showToast(err.message || 'Failed to create mailbox');
       } finally {
@@ -681,11 +700,13 @@ async function loadDomains(forceFresh = false) {
   }
 }
 
-async function createAccount(username, domain, password, recoveryEmail = '') {
+async function createAccount(username, domain, password, recoveryEmail = '', confirmPassword = undefined) {
+  const payload = { username, domain, password, recoveryEmail };
+  if (confirmPassword !== undefined) payload.confirmPassword = confirmPassword;
   const res = await fetch('/api/create-account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, domain, password, recoveryEmail })
+    body: JSON.stringify(payload)
   });
 
   const data = await res.json();
@@ -1160,6 +1181,7 @@ function setupLandingUserAuth() {
       e.preventDefault();
       const u = $('#cr-user');
       const pw = $('#cr-pass');
+      const pwc = $('#cr-pass-confirm');
       const rec = $('#cr-recovery');
       const recoveryEmail = rec ? rec.value.trim() : '';
       const domVal = $('#dom-val');
@@ -1172,6 +1194,13 @@ function setupLandingUserAuth() {
       }
       if (pw.value.length < 6) {
         window.failField(pw, 'Password needs at least 6 characters.');
+        ok = false;
+      }
+      if (pwc && !pwc.value) {
+        window.failField(pwc, 'Please confirm your password.');
+        ok = false;
+      } else if (pwc && pw.value !== pwc.value) {
+        window.failField(pwc, 'Passwords do not match.');
         ok = false;
       }
       if (recoveryEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail)) {
@@ -1190,7 +1219,13 @@ function setupLandingUserAuth() {
       if (toast) toast.classList.remove('on');
 
       try {
-        await createAccount(u.value.trim().toLowerCase(), domain, pw.value.trim(), recoveryEmail);
+        await createAccount(
+          u.value.trim().toLowerCase(),
+          domain,
+          pw.value.trim(),
+          recoveryEmail,
+          pwc ? pwc.value.trim() : undefined
+        );
       } catch(err) {
         window.failField(u, err.message || 'Failed to create mailbox.');
         u.focus();

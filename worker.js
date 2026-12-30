@@ -982,13 +982,17 @@ export default {
           return jsonResponse({ success: false, error: 'Invalid JSON request body' }, 400);
         }
 
-        const { username, domain, password, recoveryEmail } = body;
+        const { username, domain, password, confirmPassword, recoveryEmail } = body;
         if (!username || typeof username !== 'string' || !username.trim()) {
           return jsonResponse({ success: false, error: 'Username is required. Random email creation is disabled.' }, 400);
         }
 
         if (!password || typeof password !== 'string' || !password.trim()) {
           return jsonResponse({ success: false, error: 'Password is required. Password ছাড়া একাউন্ট তৈরি করা যাবে না।' }, 400);
+        }
+
+        if (confirmPassword !== undefined && password.trim() !== String(confirmPassword).trim()) {
+          return jsonResponse({ success: false, error: 'Passwords do not match. Please enter the same password twice.' }, 400);
         }
 
         const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
