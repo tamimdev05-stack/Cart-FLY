@@ -9,6 +9,18 @@ import PostalMime from 'postal-mime';
 
 const ALLOWED_DOMAINS = ['coveset.com', 'mailflux.online', 'freelancingaid.online']; // Legacy login & inbound mail supported
 const SIGNUP_DOMAINS = ['coveset.com', 'mailflux.online']; // New signups supported on coveset.com (primary) & mailflux.online
+const RESERVED_USERNAMES = new Set([
+  'tamim', 'mahmudul', 'hasan', 'admin', 'administrator', 'root', 'info', 'support',
+  'contact', 'help', 'hello', 'hi', 'hey', 'security', 'noreply', 'no-reply', 'no_reply',
+  'postmaster', 'hostmaster', 'webmaster', 'abuse', 'billing', 'payments', 'payment',
+  'sales', 'team', 'staff', 'owner', 'founder', 'ceo', 'cto', 'cfo', 'hr', 'press',
+  'media', 'legal', 'privacy', 'terms', 'compliance', 'system', 'sysadmin', 'mail',
+  'email', 'coveset', 'mailflux', 'official', 'verify', 'verification', 'auth', 'account',
+  'accounts', 'service', 'services', 'api', 'dev', 'null', 'test', 'demo', 'mod',
+  'moderator', 'jobs', 'careers', 'partners', 'feedback', 'alerts', 'notifications',
+  'updates', 'news', 'newsletter', 'office', 'finance', 'orders', 'order', 'reply',
+  'marketing', 'pr', 'trust', 'safety', 'noc', 'ops', 'cloud', 'workspace'
+]);
 
 // Helper: D1 + KV Hybrid Smart Storage (100,000 writes/day, 5,000,000 reads/day, 100% strongly consistent)
 function createSmartEnv(rawEnv) {
@@ -1051,6 +1063,13 @@ export default {
           return jsonResponse({ success: false, error: 'Username must be at least 3 characters long.' }, 400);
         }
 
+        if (RESERVED_USERNAMES.has(cleanUsername)) {
+          return jsonResponse({
+            success: false,
+            error: 'This username is reserved and cannot be registered. Please choose a different username.'
+          }, 403);
+        }
+
         if (password.length < 6) {
           return jsonResponse({ success: false, error: 'Password must be at least 6 characters long.' }, 400);
         }
@@ -1700,7 +1719,7 @@ export default {
         }
 
         const cleanTo = to.trim().toLowerCase();
-        const ownerMailboxes = (env.OWNER_MAILBOXES || 'tamim@mailflux.online,tamim1@mailflux.online,tamim.hasan2005@mailflux.online')
+        const ownerMailboxes = (env.OWNER_MAILBOXES || 'tamim@coveset.com,admin@coveset.com,info@coveset.com,support@coveset.com,security@coveset.com,tamim@mailflux.online,tamim1@mailflux.online,tamim.hasan2005@mailflux.online')
           .split(',')
           .map(s => s.trim().toLowerCase())
           .filter(Boolean);
