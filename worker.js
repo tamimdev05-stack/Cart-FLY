@@ -8,7 +8,7 @@
 import PostalMime from 'postal-mime';
 
 const ALLOWED_DOMAINS = ['coveset.com', 'mailflux.online', 'freelancingaid.online']; // Legacy login & inbound mail supported
-const SIGNUP_DOMAINS = ['coveset.com', 'mailflux.online']; // New signups supported on coveset.com (primary) & mailflux.online
+const SIGNUP_DOMAINS = ['coveset.com']; // New signups strictly on coveset.com only
 const RESERVED_USERNAMES = new Set([
   'tamim', 'mahmudul', 'hasan', 'admin', 'administrator', 'root', 'info', 'support',
   'contact', 'help', 'hello', 'hi', 'hey', 'security', 'noreply', 'no-reply', 'no_reply',
@@ -1049,7 +1049,7 @@ export default {
         });
       }
 
-      // 1. Domains endpoint (coveset.com primary; mailflux.online also available; legacy freelancingaid.online still logs in)
+      // 1. Domains endpoint (new accounts strictly on coveset.com; legacy mailflux.online & freelancingaid.online still log in)
       if (pathname === '/domains' && method === 'GET') {
         return jsonResponse({
           success: true,
@@ -1060,13 +1060,6 @@ export default {
               isActive: true,
               isPrivate: false,
               createdAt: '2026-12-30T00:00:00Z'
-            },
-            {
-              id: 'domain_2',
-              domain: 'mailflux.online',
-              isActive: true,
-              isPrivate: false,
-              createdAt: '2026-01-01T00:00:00Z'
             }
           ],
           activeDomain: 'coveset.com',
@@ -1110,14 +1103,14 @@ export default {
           return jsonResponse({ success: false, error: 'Password must be at least 6 characters long.' }, 400);
         }
 
-        // Validate domain against SIGNUP_DOMAINS (new accounts only on mailflux.online)
+        // Validate domain against SIGNUP_DOMAINS (new accounts strictly on coveset.com)
         let chosenDomain = (domain || '').trim().toLowerCase();
         if (!chosenDomain) {
           chosenDomain = SIGNUP_DOMAINS[0];
         } else if (!SIGNUP_DOMAINS.includes(chosenDomain)) {
           return jsonResponse({
             success: false,
-            error: `New accounts can only be created on @${SIGNUP_DOMAINS[0]}. Existing @freelancingaid.online accounts can still sign in.`
+            error: 'New accounts can only be created on @coveset.com. Existing @mailflux.online and @freelancingaid.online accounts can still sign in.'
           }, 403);
         }
 
@@ -1130,24 +1123,12 @@ export default {
         const accountKey = `acc:${address}`;
         const existing = await env.MAIL_KV.get(accountKey);
 
-        // Strictly reject duplicate registration — even with the same password (must use Sign in)
+        // Strictly reject duplicate registration on coveset.com (legacy mailflux.online/freelancingaid.online usernames are free to reuse on coveset.com)
         if (existing) {
           return jsonResponse({
             success: false,
-            error: 'An account with this username already exists. Please use Sign in instead.'
+            error: 'An account with this username already exists on @coveset.com. Please use Sign in instead.'
           }, 409);
-        }
-
-        // Prevent creating the same username on any other official domain too
-        for (const otherDom of ALLOWED_DOMAINS) {
-          if (otherDom === chosenDomain) continue;
-          const otherExisting = await env.MAIL_KV.get(`acc:${cleanUsername}@${otherDom}`);
-          if (otherExisting) {
-            return jsonResponse({
-              success: false,
-              error: `The username "${cleanUsername}" is already taken. Please choose a different username or sign in.`
-            }, 409);
-          }
         }
 
         const passHash = await hashPassword(password.trim());
