@@ -2319,7 +2319,12 @@ function sanitizeEmailHtml(rawHtml, allowRemoteImages = false) {
           el.removeAttribute(attr.name);
           continue;
         }
-        if (!allowRemoteImages && (name === 'src' || name === 'background') && /^https?:\/\//i.test(cleanedVal)) {
+        if (!allowRemoteImages && (name === 'src' || name === 'background' || name === 'srcset' || name === 'poster') && /^(?:https?:)?\/\//i.test(cleanedVal)) {
+          blockedRemoteCount++;
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (!allowRemoteImages && name === 'srcset' && cleanedVal.length > 0 && /https?:|\/\//i.test(cleanedVal)) {
           blockedRemoteCount++;
           el.removeAttribute(attr.name);
           continue;
@@ -2327,9 +2332,9 @@ function sanitizeEmailHtml(rawHtml, allowRemoteImages = false) {
         if (name === 'style') {
           if (/(expression\s*\(|javascript:|vbscript:|behavior\s*:|@import|position\s*:\s*fixed)/i.test(rawVal)) {
             el.removeAttribute(attr.name);
-          } else if (!allowRemoteImages && /url\s*\(\s*['"]?\s*https?:/i.test(rawVal)) {
+          } else if (!allowRemoteImages && /(?:url|image-set)\s*\(\s*['"]?\s*(?:https?:|\/\/)/i.test(rawVal)) {
             blockedRemoteCount++;
-            el.setAttribute('style', rawVal.replace(/url\s*\([^)]*\)/gi, 'none'));
+            el.setAttribute('style', rawVal.replace(/(?:url|image-set)\s*\([^)]*\)/gi, 'none'));
           }
         }
       }
@@ -2342,9 +2347,9 @@ function sanitizeEmailHtml(rawHtml, allowRemoteImages = false) {
     const headStyles = Array.from(doc.querySelectorAll('style'))
       .map((s) => {
         let css = (s.textContent || '').replace(/<\/?style/gi, '');
-        if (!allowRemoteImages && /url\s*\(\s*['"]?\s*https?:/i.test(css)) {
+        if (!allowRemoteImages && /(?:url|image-set)\s*\(\s*['"]?\s*(?:https?:|\/\/)/i.test(css)) {
           blockedRemoteCount++;
-          css = css.replace(/url\s*\([^)]*\)/gi, 'none');
+          css = css.replace(/(?:url|image-set)\s*\([^)]*\)/gi, 'none');
         }
         return css;
       })
@@ -3220,6 +3225,7 @@ if (blocklistForm) {
     try {
       const res = await fetch('/api/account/blocklist', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ entry })
       });
