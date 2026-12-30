@@ -22,6 +22,92 @@ const RESERVED_USERNAMES = new Set([
   'marketing', 'pr', 'trust', 'safety', 'noc', 'ops', 'cloud', 'workspace'
 ]);
 
+const BLOCKED_EXACT_TOKENS = new Set([
+  'sex', 'xxx', 'xxxx', 'nsfw', 'porn', 'porno', 'hentai', 'milf', 'anal', 'oral',
+  'nude', 'nudes', 'boob', 'boobs', 'tits', 'tit', 'ass', 'asses', 'asshole', 'cum',
+  'cums', 'cock', 'dick', 'dik', 'pussy', 'cunt', 'slut', 'whore', 'bitch', 'fuck',
+  'fuk', 'fck', 'shit', 'rape', 'rapist', 'incest', 'loli', 'shota', 'pedo', 'pedophile',
+  'csam', 'dildo', 'bdsm', 'fetish', 'erotic', 'escort', 'camgirl', 'onlyfans', 'blowjob',
+  'handjob', 'gangbang', 'sextoy', 'gore', 'nazi', 'hitler', 'isis', 'terrorist',
+  'chut', 'lund', 'lauda', 'gand', 'gandu', 'magi', 'khanki', 'bessa', 'randi', 'harami',
+  'chod', 'choda', 'chudi', 'chudai', 'bokachoda', 'madarchod', 'bhenchod', 'bhosdike',
+  'bc', 'mc', '18plus', 'adult', 'xvideos', 'xnxx', 'xhamster', 'pornhub', 'redtube'
+]);
+
+const BLOCKED_SUBSTRINGS = [
+  'xxx', 'porn', 'pornhub', 'xvideos', 'xnxx', 'xhamster', 'redtube', 'onlyfans',
+  'hentai', 'blowjob', 'handjob', 'gangbang', 'motherfuck', 'fuck', 'pussy', 'camgirl',
+  'incest', 'pedophil', 'csam', 'rape', 'rapist', 'dildo', 'sextoy', 'escort',
+  'erotic', 'sexy', 'hotsex', 'sexchat', 'sexvideo', 'sexmail', 'sexwork', 'sexshop',
+  'nudes', 'boobs', 'asshole', 'whore', 'bitch', 'cunt', 'slut',
+  'madarchod', 'bokachoda', 'bhenchod', 'bhosdike', 'khanki', 'choda', 'chudai',
+  'chudi', 'lauda', 'gandu', 'bessa', 'randi'
+];
+
+const SAFE_SEX_EXCEPTIONS = ['essex', 'sussex', 'middlesex', 'unisex', 'wessex', 'sextant', 'sextet'];
+
+function normalizeLeetspeak(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/0/g, 'o')
+    .replace(/1/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/7/g, 't')
+    .replace(/8/g, 'b');
+}
+
+function isBlockedUsername(rawUsername) {
+  const lower = String(rawUsername || '').toLowerCase().trim();
+  if (!lower) return false;
+
+  // Token check (splits on dot, underscore, hyphen)
+  const rawTokens = lower.split(/[._-]+/).filter(Boolean);
+  for (const tok of rawTokens) {
+    const normTok = normalizeLeetspeak(tok);
+    const rawAlphaTok = tok.replace(/[0-9]+/g, '');
+    const alphaTok = normTok.replace(/[0-9]+/g, '');
+    if (
+      BLOCKED_EXACT_TOKENS.has(tok) ||
+      BLOCKED_EXACT_TOKENS.has(normTok) ||
+      (rawAlphaTok.length >= 2 && BLOCKED_EXACT_TOKENS.has(rawAlphaTok)) ||
+      (alphaTok.length >= 2 && BLOCKED_EXACT_TOKENS.has(alphaTok))
+    ) {
+      return true;
+    }
+    if (/(.)\1{2,}/.test(normTok) && normTok.includes('xxx')) {
+      return true;
+    }
+  }
+
+  // Collapsed check (catches p.o.r.n, x-x-x, p0rn123, s_3_x, tamimxxx)
+  const collapsed = normalizeLeetspeak(lower.replace(/[._-]+/g, ''));
+  const collapsedAlpha = collapsed.replace(/[0-9]+/g, '');
+
+  for (const sub of BLOCKED_SUBSTRINGS) {
+    if (collapsed.includes(sub) || collapsedAlpha.includes(sub)) {
+      return true;
+    }
+  }
+
+  // Check "sex" substring after excluding harmless real words (essex, sussex, unisex, etc.)
+  let sexCheck = collapsedAlpha;
+  for (const safe of SAFE_SEX_EXCEPTIONS) {
+    sexCheck = sexCheck.split(safe).join('');
+  }
+  if (sexCheck.includes('sex')) {
+    return true;
+  }
+
+  // Also block repeated explicit "xxx" surrounded by anything (e.g. a_x_x_x_b already caught above)
+  if (/x{3,}/.test(collapsedAlpha)) {
+    return true;
+  }
+
+  return false;
+}
+
 // Helper: D1 + KV Hybrid Smart Storage (100,000 writes/day, 5,000,000 reads/day, 100% strongly consistent)
 function createSmartEnv(rawEnv) {
   if (!rawEnv || rawEnv._isSmart) return rawEnv;
@@ -1096,6 +1182,13 @@ export default {
           return jsonResponse({
             success: false,
             error: 'This username is reserved and cannot be registered. Please choose a different username.'
+          }, 403);
+        }
+
+        if (isBlockedUsername(cleanUsername)) {
+          return jsonResponse({
+            success: false,
+            error: 'This username is not allowed. Please choose a different username.'
           }, 403);
         }
 
