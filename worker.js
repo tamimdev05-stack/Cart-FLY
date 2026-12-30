@@ -1331,7 +1331,7 @@ export default {
           if (env.EMAIL && typeof env.EMAIL.send === 'function') {
             try {
               await env.EMAIL.send({
-                from: { email: 'security@mailflux.online', name: 'Coveset Security' },
+                from: { email: 'security@coveset.com', name: 'Coveset Security' },
                 to: recoveryEmail.trim(),
                 subject: `Coveset Reset Code: ${otpCode}`,
                 text: `Your Coveset password reset code for ${cleanAddress} is: ${otpCode}\n\nThis code expires in 10 minutes.`,
@@ -1352,7 +1352,7 @@ export default {
                 'accept': 'application/json'
               },
               body: JSON.stringify({
-                sender: { name: 'Coveset Security', email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online' },
+                sender: { name: 'Coveset Security', email: env.BREVO_SENDER_EMAIL || 'noreply@coveset.com' },
                 to: [{ email: recoveryEmail.trim() }],
                 subject: `Coveset Reset Code: ${otpCode}`,
                 htmlContent: emailHtml
@@ -1742,10 +1742,13 @@ export default {
 
         const safeHtml = cleanHtml || (cleanText ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${cleanText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
 
+        const brevoSenderEmail = senderAddress.endsWith('@coveset.com')
+          ? senderAddress
+          : (env.BREVO_SENDER_EMAIL || 'noreply@coveset.com');
         const brevoPayload = {
           sender: {
             name: senderDisplayName,
-            email: env.BREVO_SENDER_EMAIL || 'noreply@mailflux.online'
+            email: brevoSenderEmail
           },
           replyTo: {
             name: senderDisplayName,
