@@ -934,6 +934,17 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders() });
     }
 
+    // Serve SPA index.html for clean frontend routes (/u/<id>/inbox, /signin, /create, etc.)
+    if (
+      rawEnv.ASSETS &&
+      method === 'GET' &&
+      !url.pathname.startsWith('/api/') &&
+      url.pathname !== '/api' &&
+      /^\/(?:u\/[a-z0-9_-]+(?:\/(?:inbox|sent)(?:\/[a-z0-9_-]+)?)?|signin|login|create|signup)\/?$/i.test(url.pathname)
+    ) {
+      return rawEnv.ASSETS.fetch(new Request(new URL('/', url.origin), { method: 'GET', headers: request.headers }));
+    }
+
     let pathname = url.pathname;
     if (pathname.startsWith('/api/')) {
       pathname = pathname.substring(4);
