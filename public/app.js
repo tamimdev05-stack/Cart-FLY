@@ -275,10 +275,11 @@ function setupEventHandlers() {
     dropdownCopyPassBtn.addEventListener('click', () => {
       if (!currentAccount) return;
       navigator.clipboard.writeText(currentAccount.password || '');
-      dropdownCopyPassBtn.innerHTML = CHECK_ICON_SVG;
+      const prevHtml = dropdownCopyPassBtn.innerHTML;
+      dropdownCopyPassBtn.innerHTML = CHECK_ICON_SVG + '<span>Copied</span>';
       showToast('Password copied to clipboard!');
       setTimeout(() => {
-        dropdownCopyPassBtn.innerHTML = COPY_ICON_SVG;
+        dropdownCopyPassBtn.innerHTML = prevHtml;
       }, 1500);
     });
   }
@@ -402,6 +403,7 @@ function setupEventHandlers() {
     navBrandLink.addEventListener('click', (e) => {
       e.preventDefault();
       if (currentAccount) {
+        if (typeof closeSettingsPage === 'function') closeSettingsPage();
         currentFolder = 'inbox';
         if (tabInbox) tabInbox.classList.add('active');
         if (tabSent) tabSent.classList.remove('active');
@@ -865,6 +867,13 @@ function updateWorkspaceUrl(folder = 'inbox', messageId = null) {
   try {
     if (!currentAccount) return;
     const mid = getMailboxPublicId(currentAccount);
+    if (folder === 'settings') {
+      const target = `/u/${mid}/settings`;
+      if (location.pathname !== target || location.hash) {
+        history.replaceState(null, '', target);
+      }
+      return;
+    }
     const cleanFolder = folder === 'sent' ? 'sent' : 'inbox';
     let target = `/u/${mid}/${cleanFolder}`;
     if (messageId) {
@@ -880,7 +889,8 @@ function updateWorkspaceUrl(folder = 'inbox', messageId = null) {
 function renderActiveSession() {
   persistCurrentAccount(currentAccount);
   document.documentElement.classList.add('has-session');
-  updateWorkspaceUrl('inbox', null);
+  const openSettingsFromUrl = /\/settings\/?$/i.test(location.pathname || '');
+  updateWorkspaceUrl(openSettingsFromUrl ? 'settings' : 'inbox', null);
 
   const shortHandle = getShortName(currentAccount.address);
   const initial = shortHandle.charAt(0).toUpperCase();
@@ -916,17 +926,24 @@ function renderActiveSession() {
     dropdownRecoveryEmail.textContent = rawRecMail ? maskEmail(rawRecMail) : 'Not Set';
     dropdownRecoveryEmail.title = rawRecMail ? 'Recovery email configured' : 'Click to set recovery email';
     if (btnEditRecoveryEmail) {
-      btnEditRecoveryEmail.innerHTML = rawRecMail
-        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>'
-        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+      btnEditRecoveryEmail.textContent = rawRecMail ? 'Change' : 'Add recovery email';
       btnEditRecoveryEmail.title = rawRecMail ? 'Change recovery email' : 'Add recovery email';
     }
   }
 
   // Workspace View
+  const shouldOpenSettings = /\/settings\/?$/i.test(location.pathname || '');
+  const settingsViewEl = document.getElementById('settingsView');
   if (mandatoryAuthView) mandatoryAuthView.classList.add('hidden');
-  if (inboxWorkspace) inboxWorkspace.classList.remove('hidden');
-  if (navSearchContainer) navSearchContainer.classList.remove('hidden');
+  if (shouldOpenSettings && settingsViewEl) {
+    if (inboxWorkspace) inboxWorkspace.classList.add('hidden');
+    if (navSearchContainer) navSearchContainer.classList.add('hidden');
+    if (typeof openSettingsPage === 'function') openSettingsPage('general', false);
+  } else {
+    if (settingsViewEl) settingsViewEl.classList.add('hidden');
+    if (inboxWorkspace) inboxWorkspace.classList.remove('hidden');
+    if (navSearchContainer) navSearchContainer.classList.remove('hidden');
+  }
   document.title = `${shortHandle} — Mailflux Workspace`;
 
   renderRecentAccounts();
@@ -998,8 +1015,8 @@ function renderLoggedOutView() {
   if (composeModal) composeModal.classList.add('hidden');
   if (recoveryModal) recoveryModal.classList.add('hidden');
   if (setRecoveryModal) setRecoveryModal.classList.add('hidden');
-  const settingsModalEl = document.getElementById('settingsModal');
-  if (settingsModalEl) settingsModalEl.classList.add('hidden');
+  const settingsViewEl = document.getElementById('settingsView');
+  if (settingsViewEl) settingsViewEl.classList.add('hidden');
 
   if (profileContainer) profileContainer.classList.add('hidden');
   if (loggedOutButtons) loggedOutButtons.classList.remove('hidden');
@@ -1752,16 +1769,25 @@ async function fetchMessages() {
     const data = await res.json();
     if (data.success) {
       const incoming = data.messages || [];
+      const prevIds = new Set((messages || []).map(m => m.id));
+      const wasLoadedBefore = hasLoadedInboxOnce;
       const seenIds = new Set(messages.filter(m => m.seen).map(m => m.id));
       if (activeMessageId) seenIds.add(activeMessageId);
 
-      const prevMessagesCount = messages ? messages.length : 0;
       messages = incoming.map(m => {
         if (seenIds.has(m.id)) {
           return { ...m, seen: true };
         }
         return m;
       });
+
+      // Notify on genuinely new incoming messages (after initial load)
+      if (wasLoadedBefore) {
+        const brandNew = messages.filter(m => !prevIds.has(m.id) && !m.seen);
+        if (brandNew.length > 0 && typeof notifyNewIncomingMail === 'function') {
+          notifyNewIncomingMail(brandNew[0], brandNew.length);
+        }
+      }
 
       // Persist to local cache
       hasLoadedInboxOnce = true;
@@ -2525,7 +2551,7 @@ if (btnSaveRecoveryEmail) {
       const dropdownRecoveryEmail = document.getElementById('dropdownRecoveryEmail');
       if (dropdownRecoveryEmail) dropdownRecoveryEmail.textContent = maskEmail(email);
       if (btnEditRecoveryEmail) {
-        btnEditRecoveryEmail.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
+        btnEditRecoveryEmail.textContent = 'Change';
         btnEditRecoveryEmail.title = 'Change recovery email';
       }
 
@@ -2556,25 +2582,69 @@ if (btnMobileBackToList) {
 }
 
 // ==========================================================================
-// ACCOUNT SETTINGS MODAL (Display Name, Recovery, Change Password, Sign Out)
+// FULL-PAGE ACCOUNT SETTINGS (General, Security, Blocklist, Account/Delete)
 // ==========================================================================
 const dropdownSettingsBtn = document.getElementById('dropdownSettingsBtn');
-const settingsModal = document.getElementById('settingsModal');
-const settingsCloseBtn = document.getElementById('settingsCloseBtn');
+const settingsView = document.getElementById('settingsView');
+const settingsBackBtn = document.getElementById('settingsBackBtn');
+const settingsSidebarSignOutBtn = document.getElementById('settingsSidebarSignOutBtn');
 const settingsEmailSubtitle = document.getElementById('settingsEmailSubtitle');
 const settingsFullNameInput = document.getElementById('settingsFullNameInput');
 const btnSaveDisplayName = document.getElementById('btnSaveDisplayName');
+const settingsUploadAvatarBtn = document.getElementById('settingsUploadAvatarBtn');
+const settingsRemoveAvatarBtn = document.getElementById('settingsRemoveAvatarBtn');
+const settingsLightBtn = document.getElementById('settingsLightBtn');
+const settingsDarkBtn = document.getElementById('settingsDarkBtn');
+const toggleNotifSound = document.getElementById('toggleNotifSound');
+const toggleBrowserNotif = document.getElementById('toggleBrowserNotif');
+const btnTestNotifSound = document.getElementById('btnTestNotifSound');
+const notifPermStatus = document.getElementById('notifPermStatus');
 const changePasswordForm = document.getElementById('changePasswordForm');
 const cpOldPassword = document.getElementById('cpOldPassword');
 const cpNewPassword = document.getElementById('cpNewPassword');
 const cpConfirmPassword = document.getElementById('cpConfirmPassword');
 const cpErrorNotice = document.getElementById('cpErrorNotice');
 const btnChangePasswordSubmit = document.getElementById('btnChangePasswordSubmit');
-const settingsThemeToggle = document.getElementById('settingsThemeToggle');
+const blocklistForm = document.getElementById('blocklistForm');
+const blocklistInput = document.getElementById('blocklistInput');
+const blocklistItems = document.getElementById('blocklistItems');
+const btnAddBlocklist = document.getElementById('btnAddBlocklist');
+const deleteAccountForm = document.getElementById('deleteAccountForm');
+const deleteConfirmPassword = document.getElementById('deleteConfirmPassword');
+const deleteConfirmCheckbox = document.getElementById('deleteConfirmCheckbox');
+const deleteAccountNotice = document.getElementById('deleteAccountNotice');
+const btnDeleteAccountSubmit = document.getElementById('btnDeleteAccountSubmit');
 
-function openSettingsModal() {
-  if (!settingsModal || !currentAccount) return;
-  if (settingsEmailSubtitle) settingsEmailSubtitle.textContent = currentAccount.address;
+function syncSettingsThemeButtons() {
+  const isDark = document.documentElement.dataset.theme === 'dark';
+  if (settingsLightBtn) settingsLightBtn.classList.toggle('active', !isDark);
+  if (settingsDarkBtn) settingsDarkBtn.classList.toggle('active', isDark);
+}
+
+function switchSettingsTab(tab = 'general') {
+  document.querySelectorAll('.settings-nav-item').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.settingsTab === tab);
+  });
+  const map = {
+    general: 'settingsPanelGeneral',
+    security: 'settingsPanelSecurity',
+    blocklist: 'settingsPanelBlocklist',
+    account: 'settingsPanelAccount'
+  };
+  Object.entries(map).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('active', k === tab);
+  });
+  if (tab === 'blocklist') loadBlocklist();
+}
+
+function openSettingsPage(tab = 'general', updateUrl = true) {
+  if (!settingsView || !currentAccount) return;
+  if (inboxWorkspace) inboxWorkspace.classList.add('hidden');
+  if (navSearchContainer) navSearchContainer.classList.add('hidden');
+  settingsView.classList.remove('hidden');
+
+  if (settingsEmailSubtitle) settingsEmailSubtitle.textContent = `${currentAccount.address} — manage your preferences.`;
   if (settingsFullNameInput) settingsFullNameInput.value = currentAccount.fullName || '';
   if (cpOldPassword) cpOldPassword.value = '';
   if (cpNewPassword) cpNewPassword.value = '';
@@ -2584,35 +2654,195 @@ function openSettingsModal() {
     cpErrorNotice.classList.remove('is-success');
     cpErrorNotice.textContent = '';
   }
-  document.querySelectorAll('.cp-eye').forEach(btn => {
-    const target = document.getElementById(btn.dataset.target);
-    if (target) target.type = 'password';
-  });
-  settingsModal.classList.remove('hidden');
+  if (deleteConfirmPassword) deleteConfirmPassword.value = '';
+  if (deleteConfirmCheckbox) deleteConfirmCheckbox.checked = false;
+  if (deleteAccountNotice) {
+    deleteAccountNotice.classList.add('hidden');
+    deleteAccountNotice.textContent = '';
+  }
+
+  syncSettingsThemeButtons();
+  syncNotifTogglesUI();
+  renderProfileAvatars();
+  switchSettingsTab(tab);
+  if (updateUrl) updateWorkspaceUrl('settings', null);
+  document.title = `Settings — Mailflux Workspace`;
 }
 
-function closeSettingsModal() {
-  if (settingsModal) settingsModal.classList.add('hidden');
+function closeSettingsPage() {
+  if (!settingsView) return;
+  settingsView.classList.add('hidden');
+  if (currentAccount) {
+    if (inboxWorkspace) inboxWorkspace.classList.remove('hidden');
+    if (navSearchContainer) navSearchContainer.classList.remove('hidden');
+    updateWorkspaceUrl(currentFolder, activeMessageId);
+    const shortHandle = getShortName(currentAccount.address);
+    document.title = `${shortHandle} — Mailflux Workspace`;
+  }
 }
+
+document.querySelectorAll('.settings-nav-item').forEach(btn => {
+  btn.addEventListener('click', () => switchSettingsTab(btn.dataset.settingsTab || 'general'));
+});
 
 if (dropdownSettingsBtn) {
   dropdownSettingsBtn.addEventListener('click', () => {
     toggleProfileDropdown(false);
-    openSettingsModal();
+    openSettingsPage('general', true);
   });
 }
 
-if (settingsCloseBtn) settingsCloseBtn.addEventListener('click', closeSettingsModal);
-if (settingsModal) {
-  settingsModal.addEventListener('click', (e) => {
-    if (e.target === settingsModal) closeSettingsModal();
+if (settingsBackBtn) settingsBackBtn.addEventListener('click', closeSettingsPage);
+if (settingsSidebarSignOutBtn) settingsSidebarSignOutBtn.addEventListener('click', () => signOut());
+
+// Sync avatar upload/remove buttons inside Settings
+if (settingsUploadAvatarBtn) {
+  settingsUploadAvatarBtn.addEventListener('click', () => {
+    if (typeof triggerAvatarPicker === 'function') triggerAvatarPicker();
   });
 }
+if (settingsRemoveAvatarBtn) {
+  settingsRemoveAvatarBtn.addEventListener('click', () => {
+    if (btnRemoveAvatar) btnRemoveAvatar.click();
+  });
+}
+
+// Appearance buttons inside Settings
+if (settingsLightBtn) {
+  settingsLightBtn.addEventListener('click', () => {
+    if (window.setMailfluxTheme) window.setMailfluxTheme('light');
+    else { document.documentElement.dataset.theme = 'light'; try { localStorage.setItem('mailflux-theme', 'light'); } catch (e) {} }
+    syncSettingsThemeButtons();
+  });
+}
+if (settingsDarkBtn) {
+  settingsDarkBtn.addEventListener('click', () => {
+    if (window.setMailfluxTheme) window.setMailfluxTheme('dark');
+    else { document.documentElement.dataset.theme = 'dark'; try { localStorage.setItem('mailflux-theme', 'dark'); } catch (e) {} }
+    syncSettingsThemeButtons();
+  });
+}
+
+// Escape key returns to inbox if on Settings (when no modal is open)
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && settingsModal && !settingsModal.classList.contains('hidden')) {
-    closeSettingsModal();
+  if (e.key === 'Escape' && settingsView && !settingsView.classList.contains('hidden')) {
+    const anyModalOpen = [authModal, composeModal, recoveryModal, setRecoveryModal].some(m => m && !m.classList.contains('hidden'));
+    if (!anyModalOpen) closeSettingsPage();
   }
 });
+
+// Notification Sound & Browser Desktop Alert
+function isNotifSoundEnabled() {
+  try { return localStorage.getItem('mailflux_notif_sound') === '1'; } catch (e) { return false; }
+}
+function isBrowserNotifEnabled() {
+  try { return localStorage.getItem('mailflux_browser_notif') === '1'; } catch (e) { return false; }
+}
+
+function syncNotifTogglesUI() {
+  if (toggleNotifSound) toggleNotifSound.checked = isNotifSoundEnabled();
+  if (toggleBrowserNotif) toggleBrowserNotif.checked = isBrowserNotifEnabled();
+  if (notifPermStatus) {
+    if (typeof Notification === 'undefined') {
+      notifPermStatus.textContent = 'Browser notifications are not supported in this browser.';
+    } else if (Notification.permission === 'denied') {
+      notifPermStatus.textContent = 'Blocked by browser settings. Allow notifications in site settings.';
+    } else if (Notification.permission === 'granted') {
+      notifPermStatus.textContent = 'Desktop alerts are permitted on this browser.';
+    } else {
+      notifPermStatus.textContent = 'Show a system notification when a new email arrives.';
+    }
+  }
+}
+
+function playNotificationChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const playTone = (freq, start, dur, vol) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    };
+    playTone(587.33, now, 0.22, 0.08);       // D5
+    playTone(880.00, now + 0.12, 0.30, 0.06); // A5
+    setTimeout(() => { try { ctx.close(); } catch (e) {} }, 700);
+  } catch (e) {}
+}
+
+function notifyNewIncomingMail(latestMsg, count) {
+  if (isNotifSoundEnabled()) {
+    playNotificationChime();
+  }
+  if (isBrowserNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const sender = latestMsg.from?.name || latestMsg.from?.address || 'New email';
+      const title = count > 1 ? `${count} new emails in Mailflux` : `New email from ${sender}`;
+      const n = new Notification(title, {
+        body: latestMsg.subject || '(No Subject)',
+        icon: '/icon-192.png'
+      });
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+    } catch (e) {}
+  }
+}
+
+if (toggleNotifSound) {
+  toggleNotifSound.addEventListener('change', () => {
+    try { localStorage.setItem('mailflux_notif_sound', toggleNotifSound.checked ? '1' : '0'); } catch (e) {}
+    if (toggleNotifSound.checked) playNotificationChime();
+    showToast(toggleNotifSound.checked ? 'Notification sound enabled' : 'Notification sound muted');
+  });
+}
+
+if (btnTestNotifSound) {
+  btnTestNotifSound.addEventListener('click', () => {
+    playNotificationChime();
+    showToast('Chime preview played');
+  });
+}
+
+if (toggleBrowserNotif) {
+  toggleBrowserNotif.addEventListener('change', async () => {
+    if (!toggleBrowserNotif.checked) {
+      try { localStorage.setItem('mailflux_browser_notif', '0'); } catch (e) {}
+      showToast('Browser alerts turned off');
+      return;
+    }
+    if (typeof Notification === 'undefined') {
+      toggleBrowserNotif.checked = false;
+      return showToast('Desktop notifications are not supported on this browser.');
+    }
+    if (Notification.permission === 'default') {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        toggleBrowserNotif.checked = false;
+        syncNotifTogglesUI();
+        return showToast('Notification permission denied.');
+      }
+    } else if (Notification.permission === 'denied') {
+      toggleBrowserNotif.checked = false;
+      syncNotifTogglesUI();
+      return showToast('Please allow notifications in your browser site settings.');
+    }
+    try { localStorage.setItem('mailflux_browser_notif', '1'); } catch (e) {}
+    syncNotifTogglesUI();
+    showToast('Browser alerts enabled');
+  });
+}
 
 // Password visibility toggles inside Change Password form
 document.querySelectorAll('.cp-eye').forEach(btn => {
@@ -2660,7 +2890,7 @@ if (btnSaveDisplayName) {
       showToast(err.message || 'Could not update name.');
     } finally {
       btnSaveDisplayName.disabled = false;
-      btnSaveDisplayName.textContent = 'Save';
+      btnSaveDisplayName.textContent = 'Save name';
     }
   });
 }
@@ -2697,7 +2927,7 @@ if (changePasswordForm) {
 
     if (btnChangePasswordSubmit) {
       btnChangePasswordSubmit.disabled = true;
-      btnChangePasswordSubmit.innerHTML = '<span>Updating...</span>';
+      btnChangePasswordSubmit.textContent = 'Updating...';
     }
 
     try {
@@ -2727,20 +2957,152 @@ if (changePasswordForm) {
     } finally {
       if (btnChangePasswordSubmit) {
         btnChangePasswordSubmit.disabled = false;
-        btnChangePasswordSubmit.innerHTML = '<span>Update Password</span>';
+        btnChangePasswordSubmit.textContent = 'Update password';
       }
     }
   });
 }
 
-// Theme toggle inside Settings
-if (settingsThemeToggle) {
-  settingsThemeToggle.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    if (window.setMailfluxTheme) window.setMailfluxTheme(next);
-    else {
-      document.documentElement.dataset.theme = next;
-      try { localStorage.setItem('mailflux-theme', next); } catch (e) {}
+// Sender Blocklist CRUD
+function renderBlocklist(list) {
+  if (!blocklistItems) return;
+  if (!Array.isArray(list) || list.length === 0) {
+    blocklistItems.innerHTML = '<div class="blocklist-empty">No blocked senders yet.</div>';
+    return;
+  }
+  blocklistItems.innerHTML = '';
+  list.forEach(entry => {
+    const row = document.createElement('div');
+    row.className = 'blocklist-row';
+    row.innerHTML = `
+      <span class="blocklist-addr">${escapeHtml(entry)}</span>
+      <button type="button" class="settings-outline-btn settings-sm-btn">Unblock</button>
+    `;
+    const unblockBtn = row.querySelector('button');
+    unblockBtn.addEventListener('click', async () => {
+      unblockBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/account/blocklist?entry=${encodeURIComponent(entry)}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${currentAccount.token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || 'Could not unblock.');
+        renderBlocklist(data.blocked || []);
+        showToast(`Unblocked ${entry}`);
+      } catch (err) {
+        showToast(err.message || 'Could not unblock.');
+        unblockBtn.disabled = false;
+      }
+    });
+    blocklistItems.appendChild(row);
+  });
+}
+
+async function loadBlocklist() {
+  if (!currentAccount || !blocklistItems) return;
+  try {
+    const res = await fetch('/api/account/blocklist', {
+      headers: { 'Authorization': `Bearer ${currentAccount.token}` }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success) {
+      renderBlocklist(data.blocked || []);
+    }
+  } catch (e) {}
+}
+
+if (blocklistForm) {
+  blocklistForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentAccount) return;
+    const entry = blocklistInput ? blocklistInput.value.trim() : '';
+    if (!entry) return showToast('Enter an email address or domain to block.');
+
+    if (btnAddBlocklist) {
+      btnAddBlocklist.disabled = true;
+      btnAddBlocklist.textContent = 'Blocking...';
+    }
+    try {
+      const res = await fetch('/api/account/blocklist', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentAccount.token}`
+        },
+        body: JSON.stringify({ entry })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not block sender.');
+      if (blocklistInput) blocklistInput.value = '';
+      renderBlocklist(data.blocked || []);
+      showToast(data.message || `Blocked ${entry}`);
+    } catch (err) {
+      showToast(err.message || 'Could not block sender.');
+    } finally {
+      if (btnAddBlocklist) {
+        btnAddBlocklist.disabled = false;
+        btnAddBlocklist.textContent = 'Block';
+      }
+    }
+  });
+}
+
+// Delete Account Permanently
+if (deleteAccountForm) {
+  deleteAccountForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentAccount) return;
+
+    const showDelNotice = (msg) => {
+      if (!deleteAccountNotice) return showToast(msg);
+      deleteAccountNotice.textContent = msg;
+      deleteAccountNotice.classList.remove('hidden');
+    };
+
+    const password = deleteConfirmPassword ? deleteConfirmPassword.value.trim() : '';
+    const confirmed = deleteConfirmCheckbox ? deleteConfirmCheckbox.checked : false;
+
+    if (!password) return showDelNotice('Please enter your current password.');
+    if (!confirmed) return showDelNotice('Please check the confirmation box first.');
+
+    if (!confirm(`Permanently delete ${currentAccount.address} and ALL its emails? This cannot be undone.`)) {
+      return;
+    }
+
+    if (btnDeleteAccountSubmit) {
+      btnDeleteAccountSubmit.disabled = true;
+      btnDeleteAccountSubmit.textContent = 'Deleting...';
+    }
+
+    try {
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentAccount.token}`
+        },
+        body: JSON.stringify({ password, confirm: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not delete account.');
+
+      const deletedAddr = currentAccount.address.toLowerCase();
+      try {
+        const updated = getSavedAccountsList().filter(a => a.address.toLowerCase() !== deletedAddr);
+        localStorage.setItem('mailtm_recent_accounts', JSON.stringify(updated));
+        localStorage.removeItem(getCacheKeyMessages(deletedAddr));
+      } catch (err) {}
+
+      signOut();
+      showToast('Account permanently deleted.');
+    } catch (err) {
+      showDelNotice(err.message || 'Could not delete account.');
+    } finally {
+      if (btnDeleteAccountSubmit) {
+        btnDeleteAccountSubmit.disabled = false;
+        btnDeleteAccountSubmit.textContent = 'Delete account permanently';
+      }
     }
   });
 }
@@ -2779,6 +3141,12 @@ function renderProfileAvatars() {
   }
   if (btnRemoveAvatar) {
     btnRemoveAvatar.classList.toggle('hidden', !url);
+  }
+  if (settingsUploadAvatarBtn) {
+    settingsUploadAvatarBtn.textContent = url ? 'Change photo' : 'Upload photo';
+  }
+  if (settingsRemoveAvatarBtn) {
+    settingsRemoveAvatarBtn.classList.toggle('hidden', !url);
   }
 }
 

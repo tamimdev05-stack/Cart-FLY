@@ -868,6 +868,33 @@ export default {
 
       let storedInD1 = false;
       for (const rcpt of targetRecipients) {
+        // Check recipient's Sender Blocklist before accepting mail
+        try {
+          const blRaw = await env.MAIL_KV.get(`blocklist:${rcpt}`);
+          if (blRaw) {
+            const bl = JSON.parse(blRaw);
+            const senderAddr = (parsed.from?.address || '').toLowerCase().trim();
+            const senderDomain = senderAddr.includes('@') ? senderAddr.split('@')[1] : '';
+            if (Array.isArray(bl) && senderAddr) {
+              const isBlocked = bl.some(item => {
+                const rule = String(item || '').toLowerCase().trim();
+                if (!rule) return false;
+                if (rule.startsWith('@')) {
+                  return senderDomain === rule.slice(1);
+                }
+                if (rule.includes('@')) {
+                  return senderAddr === rule;
+                }
+                return senderDomain === rule;
+              });
+              if (isBlocked) {
+                console.log(`⛔ Blocked inbound email for ${rcpt} from ${senderAddr}`);
+                continue;
+              }
+            }
+          }
+        } catch (blErr) {}
+
         if (env.MAIL_DB) {
           try {
             await env.MAIL_DB.prepare(
@@ -940,7 +967,7 @@ export default {
       method === 'GET' &&
       !url.pathname.startsWith('/api/') &&
       url.pathname !== '/api' &&
-      /^\/(?:u\/[a-z0-9_-]+(?:\/(?:inbox|sent)(?:\/[a-z0-9_-]+)?)?|signin|login|create|signup)\/?$/i.test(url.pathname)
+      /^\/(?:u\/[a-z0-9_-]+(?:\/(?:inbox|sent|settings)(?:\/[a-z0-9_-]+)?)?|signin|login|create|signup)\/?$/i.test(url.pathname)
     ) {
       return rawEnv.ASSETS.fetch(new Request(new URL('/', url.origin), { method: 'GET', headers: request.headers }));
     }
@@ -2371,6 +2398,143 @@ export default {
           message: 'Password updated successfully.',
           token: newToken,
           password: newPass
+        });
+      }
+
+      // 10G. Sender Blocklist (GET / POST / DELETE)
+      if (pathname === '/account/blocklist') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required. Please sign in.' }, 401);
+        }
+
+        const blKey = `blocklist:${authenticatedAddress}`;
+
+        if (method === 'GET') {
+          const raw = await env.MAIL_KV.get(blKey);
+          const blocked = raw ? (JSON.parse(raw) || []) : [];
+          return jsonResponse({ success: true, blocked: Array.isArray(blocked) ? blocked : [] });
+        }
+
+        if (method === 'POST') {
+          let body = {};
+          try { body = await request.json(); } catch (e) {
+            return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+          }
+
+          let entry = String(body.entry || '').trim().toLowerCase().replace(/\s+/g, '');
+          if (!entry) {
+            return jsonResponse({ success: false, error: 'Enter an email address or domain (e.g. spam@example.com or @example.com).' }, 400);
+          }
+
+          const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry);
+          const isDomain = /^@?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(entry);
+          if (!isEmail && !isDomain) {
+            return jsonResponse({ success: false, error: 'Invalid email or domain format.' }, 400);
+          }
+          if (!isEmail && !entry.startsWith('@')) {
+            entry = '@' + entry;
+          }
+
+          const raw = await env.MAIL_KV.get(blKey);
+          let list = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(list)) list = [];
+
+          if (list.includes(entry)) {
+            return jsonResponse({ success: true, blocked: list, message: 'Already blocked.' });
+          }
+          if (list.length >= 200) {
+            return jsonResponse({ success: false, error: 'Blocklist limit reached (200 entries max).' }, 400);
+          }
+
+          list.unshift(entry);
+          await env.MAIL_KV.put(blKey, JSON.stringify(list));
+          return jsonResponse({ success: true, blocked: list, message: `Blocked ${entry}` });
+        }
+
+        if (method === 'DELETE') {
+          let entry = (url.searchParams.get('entry') || '').trim().toLowerCase();
+          if (!entry) {
+            try {
+              const body = await request.json();
+              entry = String(body.entry || '').trim().toLowerCase();
+            } catch (e) {}
+          }
+          if (!entry) {
+            return jsonResponse({ success: false, error: 'Entry to unblock is required.' }, 400);
+          }
+
+          const raw = await env.MAIL_KV.get(blKey);
+          let list = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(list)) list = [];
+          list = list.filter(x => String(x).toLowerCase() !== entry);
+          await env.MAIL_KV.put(blKey, JSON.stringify(list));
+          return jsonResponse({ success: true, blocked: list, message: `Unblocked ${entry}` });
+        }
+      }
+
+      // 10H. Delete Account Permanently (requires current password confirmation)
+      if (pathname === '/account/delete' && method === 'POST') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required. Please sign in.' }, 401);
+        }
+
+        let body = {};
+        try { body = await request.json(); } catch (e) {
+          return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+        }
+
+        const password = typeof body.password === 'string' ? body.password.trim() : '';
+        if (!password || body.confirm !== true) {
+          return jsonResponse({ success: false, error: 'Current password and confirmation are required.' }, 400);
+        }
+
+        const accountKey = `acc:${authenticatedAddress}`;
+        const accRaw = await env.MAIL_KV.get(accountKey);
+        if (!accRaw) {
+          return jsonResponse({ success: false, error: 'Account not found.' }, 404);
+        }
+
+        const accData = JSON.parse(accRaw);
+        const passHash = await hashPassword(password);
+        if (!timingSafeEqualStr(accData.passwordHash, passHash)) {
+          return jsonResponse({ success: false, error: 'Incorrect password. Account was not deleted.' }, 401);
+        }
+
+        // Delete R2 email bodies & D1 messages for this recipient
+        if (env.MAIL_DB) {
+          try {
+            const msgRows = await env.MAIL_DB.prepare(
+              'SELECT id FROM messages WHERE recipient = ?'
+            ).bind(authenticatedAddress).all();
+            const ids = (msgRows && Array.isArray(msgRows.results)) ? msgRows.results.map(r => r.id) : [];
+
+            if (env.MAIL_R2) {
+              for (const id of ids) {
+                await env.MAIL_R2.delete(`bodies/${id}.json`).catch(() => {});
+              }
+            }
+
+            await env.MAIL_DB.prepare('DELETE FROM messages WHERE recipient = ?').bind(authenticatedAddress).run();
+          } catch (delErr) {
+            console.warn('Account delete D1/R2 cleanup notice:', delErr);
+          }
+        }
+
+        // Delete KV keys for this account
+        for (const k of [
+          `acc:${authenticatedAddress}`,
+          `inbox:${authenticatedAddress}`,
+          `sent:${authenticatedAddress}`,
+          `blocklist:${authenticatedAddress}`,
+          `gdrive:${authenticatedAddress}`,
+          `avatar_rl:${authenticatedAddress}`
+        ]) {
+          await env.MAIL_KV.delete(k).catch(() => {});
+        }
+
+        return jsonResponse({
+          success: true,
+          message: 'Your account and all emails have been permanently deleted.'
         });
       }
 

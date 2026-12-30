@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.30">
+  <link rel="stylesheet" href="/style.css?v=5.31">
   <script>
     (function() {
       try {
@@ -453,6 +453,289 @@
           </div>
         </section>
       </section>
+      <!-- FULL-PAGE ACCOUNT SETTINGS VIEW (v5.31) -->
+      <section id="settingsView" class="settings-page hidden" aria-label="Account Settings">
+        <aside class="settings-nav-sidebar">
+          <button type="button" id="settingsBackBtn" class="settings-back-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            <span>Back to Inbox</span>
+          </button>
+
+          <div class="settings-nav-group">
+            <div class="settings-nav-heading">Settings</div>
+            <button type="button" class="settings-nav-item active" data-settings-tab="general">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+              <span>General</span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-tab="security">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+              <span>Security</span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-tab="blocklist">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+              </svg>
+              <span>Blocked Senders</span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-tab="account">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+              <span>Account</span>
+            </button>
+          </div>
+
+          <div class="settings-nav-foot">
+            <button type="button" id="settingsSidebarSignOutBtn" class="settings-nav-signout">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </aside>
+
+        <div class="settings-content-area">
+          <div class="settings-content-inner">
+
+            <!-- TAB 1: GENERAL -->
+            <div class="settings-tab-panel active" id="settingsPanelGeneral">
+              <header class="settings-panel-header">
+                <h1>General</h1>
+                <p id="settingsEmailSubtitle">Manage your profile, theme, and notification preferences.</p>
+              </header>
+
+              <!-- Profile & Display Name Card -->
+              <div class="settings-card">
+                <div class="settings-card-head">
+                  <h3>Profile</h3>
+                  <p>Shown on the top bar and inside your workspace.</p>
+                </div>
+                <div class="settings-inline-row">
+                  <div class="settings-field-wrap settings-input-grow">
+                    <label for="settingsFullNameInput">Display name</label>
+                    <input type="text" id="settingsFullNameInput" class="settings-text-input" placeholder="Your full name" maxlength="80" autocomplete="name" />
+                  </div>
+                  <button type="button" id="btnSaveDisplayName" class="settings-primary-btn settings-btn-align">Save name</button>
+                </div>
+                <div class="settings-divider"></div>
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Profile photo</div>
+                    <div class="settings-row-desc">JPG, PNG, WebP, or GIF up to 3 MB.</div>
+                  </div>
+                  <div class="settings-btn-group">
+                    <button type="button" id="settingsUploadAvatarBtn" class="settings-outline-btn">Upload photo</button>
+                    <button type="button" id="settingsRemoveAvatarBtn" class="settings-outline-btn settings-text-danger hidden">Remove</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Appearance Card -->
+              <div class="settings-card">
+                <div class="settings-card-head">
+                  <h3>Appearance</h3>
+                  <p>Switch between light and dark monochrome themes.</p>
+                </div>
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Color theme</div>
+                    <div class="settings-row-desc">Saved automatically on this browser.</div>
+                  </div>
+                  <div class="settings-theme-switch" role="group" aria-label="Color theme">
+                    <button type="button" id="settingsLightBtn" class="settings-theme-opt">Light</button>
+                    <button type="button" id="settingsDarkBtn" class="settings-theme-opt">Dark</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Notifications & Sound Card -->
+              <div class="settings-card">
+                <div class="settings-card-head">
+                  <h3>Notifications &amp; Sound</h3>
+                  <p>Get alerted as soon as a new email arrives in your inbox.</p>
+                </div>
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Notification sound</div>
+                    <div class="settings-row-desc">Play a subtle chime when new mail arrives.</div>
+                  </div>
+                  <div class="settings-btn-group">
+                    <button type="button" id="btnTestNotifSound" class="settings-outline-btn settings-sm-btn">Test</button>
+                    <label class="mf-toggle">
+                      <input type="checkbox" id="toggleNotifSound" />
+                      <span class="mf-toggle-slider"></span>
+                    </label>
+                  </div>
+                </div>
+                <div class="settings-divider"></div>
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Browser desktop alert</div>
+                    <div class="settings-row-desc" id="notifPermStatus">Show a system notification when a new email arrives.</div>
+                  </div>
+                  <label class="mf-toggle">
+                    <input type="checkbox" id="toggleBrowserNotif" />
+                    <span class="mf-toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: SECURITY -->
+            <div class="settings-tab-panel" id="settingsPanelSecurity">
+              <header class="settings-panel-header">
+                <h1>Security</h1>
+                <p>Manage recovery options and keep your mailbox password secure.</p>
+              </header>
+
+              <!-- Recovery & Current Password -->
+              <div class="settings-card">
+                <div class="settings-card-head">
+                  <h3>Recovery &amp; Access</h3>
+                  <p>Link a backup email to reset your password if you ever forget it.</p>
+                </div>
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Recovery email</div>
+                    <div class="settings-row-desc" id="dropdownRecoveryEmail">Not Set</div>
+                  </div>
+                  <button type="button" id="btnEditRecoveryEmail" class="settings-outline-btn">Add / Change</button>
+                </div>
+                <div class="settings-divider"></div>
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Current password</div>
+                    <div class="settings-row-desc pwd-masked" id="dropdownPasswordText">••••••••••••</div>
+                  </div>
+                  <button type="button" id="dropdownCopyPassBtn" class="settings-outline-btn" aria-label="Copy current password">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Change Password Card -->
+              <div class="settings-card">
+                <div class="settings-card-head">
+                  <h3>Change Password</h3>
+                  <p>Changing your password will sign out older sessions on other devices.</p>
+                </div>
+                <form id="changePasswordForm" class="settings-pass-form" novalidate>
+                  <div class="settings-field-wrap">
+                    <label for="cpOldPassword">Current password</label>
+                    <div class="settings-pass-box">
+                      <input type="password" id="cpOldPassword" class="settings-text-input" placeholder="Enter current password" required autocomplete="current-password" />
+                      <button type="button" class="settings-eye-btn cp-eye" data-target="cpOldPassword" aria-label="Show current password">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="settings-field-wrap">
+                    <label for="cpNewPassword">New password</label>
+                    <div class="settings-pass-box">
+                      <input type="password" id="cpNewPassword" class="settings-text-input" placeholder="At least 6 characters" required minlength="6" autocomplete="new-password" />
+                      <button type="button" class="settings-eye-btn cp-eye" data-target="cpNewPassword" aria-label="Show new password">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="settings-field-wrap">
+                    <label for="cpConfirmPassword">Confirm new password</label>
+                    <div class="settings-pass-box">
+                      <input type="password" id="cpConfirmPassword" class="settings-text-input" placeholder="Re-enter new password" required minlength="6" autocomplete="new-password" />
+                      <button type="button" class="settings-eye-btn cp-eye" data-target="cpConfirmPassword" aria-label="Show confirm password">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <p id="cpErrorNotice" class="settings-notice hidden" role="status"></p>
+                  <div class="settings-form-actions">
+                    <button type="submit" id="btnChangePasswordSubmit" class="settings-primary-btn">Update password</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- TAB 3: BLOCKED SENDERS -->
+            <div class="settings-tab-panel" id="settingsPanelBlocklist">
+              <header class="settings-panel-header">
+                <h1>Blocked Senders</h1>
+                <p>Emails from blocked addresses or domains are rejected automatically before entering your inbox.</p>
+              </header>
+
+              <div class="settings-card">
+                <div class="settings-card-head">
+                  <h3>Add sender or domain</h3>
+                  <p>Enter a full email like <code>spam@example.com</code> or a domain like <code>@example.com</code>.</p>
+                </div>
+                <form id="blocklistForm" class="settings-inline-row" novalidate>
+                  <input type="text" id="blocklistInput" class="settings-text-input settings-input-grow" placeholder="spam@example.com or @domain.com" autocomplete="off" spellcheck="false" />
+                  <button type="submit" id="btnAddBlocklist" class="settings-primary-btn">Block</button>
+                </form>
+                <div class="settings-divider"></div>
+                <div id="blocklistItems" class="blocklist-items">
+                  <div class="blocklist-empty">No blocked senders yet.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 4: ACCOUNT & DANGER ZONE -->
+            <div class="settings-tab-panel" id="settingsPanelAccount">
+              <header class="settings-panel-header">
+                <h1>Account</h1>
+                <p>Manage your active session or permanently delete this mailbox.</p>
+              </header>
+
+              <div class="settings-card">
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Sign out</div>
+                    <div class="settings-row-desc">Sign out of this mailbox on the current browser.</div>
+                  </div>
+                  <button type="button" id="dropdownSignOutBtn" class="settings-outline-btn">Sign Out</button>
+                </div>
+              </div>
+
+              <div class="settings-card settings-danger-card">
+                <div class="settings-card-head">
+                  <h3>Delete Account Permanently</h3>
+                  <p>This permanently deletes your mailbox, account profile, and every email stored in your inbox and sent folder. This action cannot be undone.</p>
+                </div>
+                <form id="deleteAccountForm" class="settings-pass-form" novalidate>
+                  <div class="settings-field-wrap">
+                    <label for="deleteConfirmPassword">Confirm your password</label>
+                    <input type="password" id="deleteConfirmPassword" class="settings-text-input" placeholder="Enter your current password" required autocomplete="current-password" />
+                  </div>
+                  <label class="settings-danger-check">
+                    <input type="checkbox" id="deleteConfirmCheckbox" />
+                    <span>I understand this permanently deletes my account and all emails.</span>
+                  </label>
+                  <p id="deleteAccountNotice" class="settings-notice hidden" role="status"></p>
+                  <div class="settings-form-actions">
+                    <button type="submit" id="btnDeleteAccountSubmit" class="settings-danger-btn">Delete account permanently</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -838,160 +1121,9 @@
     </div>
   </div>
 
-  <!-- ACCOUNT SETTINGS MODAL -->
-  <div id="settingsModal" class="modal-overlay hidden">
-    <div class="modal-card glass-modal settings-modal-card">
-      <div class="modal-header">
-        <div class="modal-header-text">
-          <h3>Account Settings</h3>
-          <p class="modal-subhead" id="settingsEmailSubtitle">Manage profile, recovery, security &amp; session</p>
-        </div>
-        <button type="button" id="settingsCloseBtn" class="btn-close-modal" aria-label="Close" title="Close">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <div class="modal-content settings-modal-content">
-        <!-- 1. Display Name -->
-        <div class="settings-section">
-          <div class="settings-section-title">Display Name</div>
-          <div class="settings-inline-row">
-            <div class="input-field-group settings-input-grow">
-              <div class="input-icon">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="12" cy="7" r="4"></circle>
-                </svg>
-              </div>
-              <input type="text" id="settingsFullNameInput" placeholder="Your full name" maxlength="80" autocomplete="name" />
-            </div>
-            <button type="button" id="btnSaveDisplayName" class="settings-save-btn">Save</button>
-          </div>
-        </div>
-
-        <!-- 2. Recovery Email & Current Password -->
-        <div class="settings-section">
-          <div class="settings-section-title">Recovery &amp; Access</div>
-          <div class="dropdown-settings-card settings-card-flat">
-            <!-- Recovery Email Row -->
-            <div class="dropdown-setting-row" id="dropdownRecoveryChip">
-              <div class="setting-row-left">
-                <span class="setting-icon-box recovery-ico">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  </svg>
-                </span>
-                <div class="setting-texts">
-                  <span class="chip-label">Recovery</span>
-                  <span id="dropdownRecoveryEmail" class="chip-email">Not Set</span>
-                </div>
-              </div>
-              <button type="button" id="btnEditRecoveryEmail" class="btn-setting-action mf-icon-sq-btn" title="Add recovery email" aria-label="Add or change recovery email">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19"></line>
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                </svg>
-              </button>
-            </div>
-
-            <!-- Current Password Row -->
-            <div class="dropdown-setting-row password-setting-row" id="dropdownPasswordRow">
-              <div class="setting-row-left">
-                <span class="setting-icon-box key-ico">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
-                </span>
-                <div class="setting-texts">
-                  <span class="chip-label">Current Password</span>
-                  <span id="dropdownPasswordText" class="setting-password-val pwd-masked">••••••••</span>
-                </div>
-              </div>
-              <div class="setting-actions-inline">
-                <button type="button" id="dropdownCopyPassBtn" class="btn-setting-copy mf-icon-sq-btn" title="Copy password" aria-label="Copy password">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. Change Password -->
-        <div class="settings-section">
-          <div class="settings-section-title">Change Password</div>
-          <form id="changePasswordForm" class="settings-pass-form" novalidate>
-            <div class="input-field-group">
-              <div class="input-icon">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
-              </div>
-              <input type="password" id="cpOldPassword" placeholder="Current password" required autocomplete="current-password" />
-              <button type="button" class="btn-eye-toggle cp-eye" data-target="cpOldPassword" aria-label="Show current password" title="Toggle visibility">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              </button>
-            </div>
-            <div class="input-field-group">
-              <div class="input-icon">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
-              </div>
-              <input type="password" id="cpNewPassword" placeholder="New password (min 6 characters)" required minlength="6" autocomplete="new-password" />
-              <button type="button" class="btn-eye-toggle cp-eye" data-target="cpNewPassword" aria-label="Show new password" title="Toggle visibility">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              </button>
-            </div>
-            <div class="input-field-group">
-              <div class="input-icon">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M9 12l2 2 4-4"></path>
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
-              </div>
-              <input type="password" id="cpConfirmPassword" placeholder="Confirm new password" required minlength="6" autocomplete="new-password" />
-              <button type="button" class="btn-eye-toggle cp-eye" data-target="cpConfirmPassword" aria-label="Show confirm password" title="Toggle visibility">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              </button>
-            </div>
-            <p id="cpErrorNotice" class="settings-notice hidden" role="status"></p>
-            <button type="submit" id="btnChangePasswordSubmit" class="btn-gradient-submit">
-              <span>Update Password</span>
-            </button>
-          </form>
-        </div>
-
-        <!-- 4. Appearance & Sign Out -->
-        <div class="settings-footer-row">
-          <button type="button" id="settingsThemeToggle" class="settings-secondary-btn">
-            <span>Switch Light / Dark</span>
-          </button>
-          <button type="button" id="dropdownSignOutBtn" class="settings-signout-btn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-              <polyline points="16 17 21 12 16 7"></polyline>
-              <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="/app.js?v=5.30"></script>
+  <script src="/app.js?v=5.31"></script>
 </body>
 </html>
