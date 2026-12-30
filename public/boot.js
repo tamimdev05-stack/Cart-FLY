@@ -14,7 +14,7 @@
     var s = localStorage.getItem('mailtm_current_account') || sessionStorage.getItem('mailtm_current_account');
     if (s) {
       var a = JSON.parse(s);
-      if (a && a.address && a.token) {
+      if (a && a.address) {
         document.documentElement.classList.add('has-session');
         if (/\/settings\/?$/i.test(location.pathname || '')) {
           document.documentElement.classList.add('viewing-settings');

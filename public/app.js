@@ -172,13 +172,66 @@ function getSavedAccountRaw() {
   return null;
 }
 
+// =========================================================================
+// v5.43: HttpOnly Cookie Auth + Cloudflare Turnstile + Remote Image Block
+// =========================================================================
+const TURNSTILE_SITEKEY = '0x4AAAAAAHJ_entgthXv7dzS';
+const _turnstileWidgets = {};
+
+function ensureTurnstileWidget(slot, containerId, action) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  if (_turnstileWidgets[slot] !== undefined) return;
+  let attempts = 0;
+  function tryRender() {
+    if (_turnstileWidgets[slot] !== undefined) return;
+    if (window.turnstile && typeof window.turnstile.render === 'function') {
+      try {
+        const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+        _turnstileWidgets[slot] = window.turnstile.render(container, {
+          sitekey: TURNSTILE_SITEKEY,
+          action,
+          theme
+        });
+      } catch (e) {}
+      return;
+    }
+    if (attempts++ < 40) setTimeout(tryRender, 200);
+  }
+  tryRender();
+}
+
+function getTurnstileToken(slot) {
+  try {
+    const id = _turnstileWidgets[slot];
+    if (id !== undefined && window.turnstile && typeof window.turnstile.getResponse === 'function') {
+      return window.turnstile.getResponse(id) || '';
+    }
+  } catch (e) {}
+  return '';
+}
+
+function resetTurnstileWidget(slot) {
+  try {
+    const id = _turnstileWidgets[slot];
+    if (id !== undefined && window.turnstile && typeof window.turnstile.reset === 'function') {
+      window.turnstile.reset(id);
+    }
+  } catch (e) {}
+}
+
+function authHeaders(extra = {}) {
+  return { ...extra };
+}
+
 function persistCurrentAccount(account, rememberOverride) {
   const shouldRemember = typeof rememberOverride === 'boolean' ? rememberOverride : sessionRememberMe;
   sessionRememberMe = shouldRemember;
   try {
-    // NEVER store plaintext passwords in browser storage
+    // Store ONLY non-secret UI display fields (session lives in HttpOnly cookie, password never stored)
     const safeAccount = { ...(account || {}) };
     delete safeAccount.password;
+    delete safeAccount.token;
     const serialized = JSON.stringify(safeAccount);
     if (shouldRemember) {
       localStorage.setItem('mailtm_current_account', serialized);
@@ -200,34 +253,47 @@ window.addEventListener('DOMContentLoaded', () => {
   purgeExpiredLocalMails();
   setupEventHandlers();
 
-  // Instant session restore: 0ms delay, zero flash of login screen
+  // Restore session from HttpOnly cookie vault (+ seamless one-time legacy Bearer upgrade)
   const saved = getSavedAccountRaw();
+  let legacyParsed = null;
   if (saved) {
+    try { legacyParsed = JSON.parse(saved); } catch (e) {}
+  }
+
+  (async () => {
     try {
-      const parsed = JSON.parse(saved);
-      if (parsed && parsed.address && parsed.token) {
-        // Scrub any legacy plaintext password immediately
-        if ('password' in parsed) {
-          delete parsed.password;
-          persistCurrentAccount(parsed);
+      const meHeaders = {};
+      if (legacyParsed && legacyParsed.token) {
+        meHeaders['Authorization'] = `Bearer ${legacyParsed.token}`;
+      }
+      const meRes = await fetch('/api/auth/me', {
+        credentials: 'same-origin',
+        headers: meHeaders
+      });
+      const meData = await meRes.json().catch(() => ({}));
+      if (meRes.ok && meData.success && meData.authenticated && meData.account) {
+        currentAccount = meData.account;
+        // Scrub any legacy token/password from browser storage immediately
+        persistCurrentAccount(currentAccount);
+        if (Array.isArray(meData.savedAccounts)) {
+          try {
+            localStorage.setItem('mailtm_recent_accounts', JSON.stringify(meData.savedAccounts.slice(0, MAX_SAVED_ACCOUNTS)));
+          } catch (e) {}
         }
-        currentAccount = parsed;
         document.documentElement.classList.add('has-session');
         renderActiveSession();
         startSyncLoop();
-        // Load domains in background without blocking UI
         loadDomains();
         return;
       }
-    } catch(e) {
-      console.warn('Session parse error:', e);
-    }
-  }
+    } catch (e) {}
 
-  // Not logged in: Show Mandatory Auth View
-  document.documentElement.classList.remove('has-session');
-  renderLoggedOutView();
-  loadDomains();
+    // No valid server session: clear stale UI cache and show Auth View
+    clearSavedAccount();
+    document.documentElement.classList.remove('has-session');
+    renderLoggedOutView();
+    loadDomains();
+  })();
 });
 
 function setupEventHandlers() {
@@ -584,10 +650,13 @@ function setupEventHandlers() {
         btn.innerHTML = '<span>Creating...</span>';
       }
       try {
-        await createAccount(user, dom, pass, '', confirmPass, fullName);
+        const tsToken = getTurnstileToken('modalSignup');
+        await createAccount(user, dom, pass, '', confirmPass, fullName, tsToken);
+        resetTurnstileWidget('modalSignup');
         authModal.classList.add('hidden');
         modalCreateForm.reset();
       } catch(err) {
+        resetTurnstileWidget('modalSignup');
         showToast(err.message || 'Failed to create mailbox');
       } finally {
         if (btn) {
@@ -679,7 +748,7 @@ function setupEventHandlers() {
   if (composeForm) {
     composeForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!currentAccount || !currentAccount.token) {
+      if (!currentAccount) {
         showToast('You must be signed in to send emails.');
         return;
       }
@@ -701,10 +770,8 @@ function setupEventHandlers() {
       try {
         const res = await fetch('/api/send-email', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${currentAccount.token}`
-          },
+          credentials: 'same-origin',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ to, subject, text })
         });
 
@@ -790,14 +857,16 @@ async function loadDomains(forceFresh = false) {
   }
 }
 
-async function createAccount(username, domain, password, recoveryEmail = '', confirmPassword = undefined, fullName = '') {
+async function createAccount(username, domain, password, recoveryEmail = '', confirmPassword = undefined, fullName = '', turnstileToken = '') {
   const payload = { username, domain, password, recoveryEmail };
   if (confirmPassword !== undefined) payload.confirmPassword = confirmPassword;
   if (fullName && fullName.trim()) payload.fullName = fullName.trim();
   const hpEl = document.getElementById('mfWebsite');
   if (hpEl && hpEl.value) payload.website = hpEl.value;
+  if (turnstileToken) payload['cf-turnstile-response'] = turnstileToken;
   const res = await fetch('/api/create-account', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
@@ -816,6 +885,7 @@ async function createAccount(username, domain, password, recoveryEmail = '', con
 async function loginAccount(address, password) {
   const res = await fetch('/api/login', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ address, password })
   });
@@ -969,7 +1039,7 @@ function renderActiveSession() {
 function startSyncLoop() {
   stopSyncLoop();
   syncIntervalId = setInterval(() => {
-    if (currentAccount && currentAccount.token && document.visibilityState === 'visible') {
+    if (currentAccount && document.visibilityState === 'visible') {
       fetchMessages();
     }
   }, 15000);
@@ -1045,7 +1115,10 @@ function renderLoggedOutView() {
   }
 }
 
-function signOut() {
+async function signOut() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } catch (e) {}
   clearSavedAccount();
   sessionRememberMe = true;
   renderLoggedOutView();
@@ -1224,6 +1297,12 @@ function setupLandingUserAuth() {
         emailInput.value = emailInput.value.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '');
       }
       if (agreeInput) agreeInput.checked = false;
+    }
+
+    const mfTsWrap = document.getElementById('mfTurnstileWrap');
+    if (mfTsWrap) {
+      mfTsWrap.hidden = !isSignup;
+      if (isSignup) ensureTurnstileWidget('mfSignup', 'mfTurnstile', 'signup');
     }
 
     updateEmailSuffixVisibility();
@@ -1410,8 +1489,11 @@ function setupLandingUserAuth() {
     if (submitLabel) submitLabel.textContent = 'Creating account...';
 
     try {
-      await createAccount(cleanUser, 'coveset.com', pass.trim(), '', confirmPass.trim(), fullName);
+      const tsToken = getTurnstileToken('mfSignup');
+      await createAccount(cleanUser, 'coveset.com', pass.trim(), '', confirmPass.trim(), fullName, tsToken);
+      resetTurnstileWidget('mfSignup');
     } catch (err) {
+      resetTurnstileWidget('mfSignup');
       if (emailField) emailField.classList.add('is-error');
       showNotice(err.message || 'Failed to create account.');
       emailInput.focus();
@@ -1435,6 +1517,7 @@ function switchModalTab(tab) {
     modalLoginForm.classList.remove('active');
     if (modalTitleEl) modalTitleEl.textContent = 'Create Mailbox';
     if (modalSubheadEl) modalSubheadEl.textContent = 'Set up your new @coveset.com address';
+    ensureTurnstileWidget('modalSignup', 'modalTurnstile', 'signup');
     setTimeout(() => (modalRegFullName || modalRegUsername)?.focus(), 50);
   } else {
     modalTabLogin.classList.add('active');
@@ -1453,7 +1536,6 @@ function openModal(tab = 'create') {
     if (!modalRegDomainSelect.options || modalRegDomainSelect.options.length === 0) {
       modalRegDomainSelect.innerHTML = `
         <option value="coveset.com" selected>coveset.com</option>
-        <option value="mailflux.online">mailflux.online</option>
       `;
     } else if (currentActiveDomain) {
       modalRegDomainSelect.value = currentActiveDomain;
@@ -1513,12 +1595,11 @@ function saveRecentAccount(account) {
   try {
     let list = getSavedAccountsList();
     list = list.filter(a => a.address.toLowerCase() !== account.address.toLowerCase());
-    // Store only revocable session token & profile metadata (NEVER plaintext password)
+    // Store only non-secret display metadata (actual session lives in HttpOnly cookie vault)
     list.unshift({
       address: account.address,
       mailboxId: account.mailboxId || null,
       fullName: account.fullName || null,
-      token: account.token || null,
       recoveryEmail: account.recoveryEmail || null,
       avatarUrl: account.avatarUrl || null,
       savedAt: new Date().toISOString()
@@ -1576,9 +1657,15 @@ function renderRecentAccounts() {
 
           const removeBtn = item.querySelector('.modal-saved-remove');
           if (removeBtn) {
-            removeBtn.addEventListener('click', (e) => {
+            removeBtn.addEventListener('click', async (e) => {
               e.stopPropagation();
               try {
+                await fetch('/api/auth/remove-saved', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ address: acc.address })
+                }).catch(() => {});
                 const updated = getSavedAccountsList()
                   .filter(a => a.address.toLowerCase() !== acc.address.toLowerCase());
                 localStorage.setItem('mailtm_recent_accounts', JSON.stringify(updated));
@@ -1590,30 +1677,23 @@ function renderRecentAccounts() {
 
           if (!isCurr) {
             item.addEventListener('click', async () => {
-              if (acc.token) {
-                try {
-                  const switchRes = await fetch('/api/messages', {
-                    headers: { 'Authorization': `Bearer ${acc.token}` }
-                  });
-                  if (switchRes.ok) {
-                    const nextAcc = {
-                      id: acc.address,
-                      mailboxId: acc.mailboxId || null,
-                      address: acc.address,
-                      fullName: acc.fullName || null,
-                      token: acc.token,
-                      recoveryEmail: acc.recoveryEmail || null,
-                      avatarUrl: acc.avatarUrl || null
-                    };
-                    currentAccount = nextAcc;
-                    persistCurrentAccount(nextAcc);
-                    if (authModal) authModal.classList.add('hidden');
-                    renderActiveSession();
-                    return;
-                  }
-                } catch (err) {}
-                showToast('Session expired. Please enter your password to switch.');
-              }
+              try {
+                const switchRes = await fetch('/api/auth/switch', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ address: acc.address })
+                });
+                const switchData = await switchRes.json().catch(() => ({}));
+                if (switchRes.ok && switchData.success && switchData.account) {
+                  currentAccount = switchData.account;
+                  persistCurrentAccount(currentAccount);
+                  if (authModal) authModal.classList.add('hidden');
+                  renderActiveSession();
+                  return;
+                }
+              } catch (err) {}
+              showToast('Session expired. Please enter your password to switch.');
               if (modalLoginEmail) modalLoginEmail.value = acc.address;
               if (modalLoginPass) modalLoginPass.focus();
             });
@@ -1791,7 +1871,19 @@ function renderMessageDetails(msg) {
     html = `<pre style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: pre-wrap; padding: 24px; color: #1e293b; word-break: break-word; line-height: 1.65;">${linkify(escapeHtml(msg.text))}</pre>`;
   }
 
-  const processedHtml = prepareEmailHtml(html);
+  const remoteBanner = document.getElementById('remoteImagesBanner');
+  const loadRemoteBtn = document.getElementById('btnLoadRemoteImages');
+  const allowRemote = Boolean(msg._allowRemoteImages);
+  const { html: processedHtml, blockedRemoteCount } = prepareEmailHtmlWithMeta(html, allowRemote);
+  if (remoteBanner) {
+    remoteBanner.classList.toggle('hidden', allowRemote || blockedRemoteCount === 0);
+  }
+  if (loadRemoteBtn) {
+    loadRemoteBtn.onclick = () => {
+      msg._allowRemoteImages = true;
+      renderMessageDetails(msg);
+    };
+  }
   emailFrame.removeAttribute('src');
   emailFrame.srcdoc = processedHtml;
 
@@ -1800,13 +1892,12 @@ function renderMessageDetails(msg) {
 }
 
 async function fetchMessages() {
-  if (!currentAccount || !currentAccount.token) return;
+  if (!currentAccount) return;
 
   try {
     const res = await fetch('/api/messages', {
-      headers: {
-        'Authorization': 'Bearer ' + currentAccount.token
-      }
+      credentials: 'same-origin',
+      headers: authHeaders()
     });
 
     if (res.status === 401) {
@@ -1859,12 +1950,11 @@ async function fetchMessages() {
 }
 
 async function fetchSentMessages() {
-  if (!currentAccount || !currentAccount.token) return;
+  if (!currentAccount) return;
   try {
     const res = await fetch('/api/sent', {
-      headers: {
-        'Authorization': 'Bearer ' + currentAccount.token
-      }
+      credentials: 'same-origin',
+      headers: authHeaders()
     });
     const data = await res.json();
     hasLoadedSentOnce = true;
@@ -2027,10 +2117,8 @@ async function loadMessage(id) {
   // 2. Asynchronously notify backend to mark as seen on server
   fetch(`/api/messages/${id}`, {
     method: 'PATCH',
-    headers: {
-      'Authorization': 'Bearer ' + currentAccount.token,
-      'Content-Type': 'application/json'
-    }
+    credentials: 'same-origin',
+    headers: authHeaders({ 'Content-Type': 'application/json' })
   }).catch(() => {});
 
   document.body.classList.add('mobile-viewing-message');
@@ -2055,7 +2143,8 @@ async function loadMessage(id) {
 
   try {
     const res = await fetch(`/api/messages/${id}`, {
-      headers: { 'Authorization': 'Bearer ' + currentAccount.token }
+      credentials: 'same-origin',
+      headers: authHeaders()
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error);
@@ -2086,7 +2175,8 @@ async function deleteMessage(id) {
   try {
     const res = await fetch(`/api/messages/${id}`, {
       method: 'DELETE',
-      headers: { 'Authorization': 'Bearer ' + currentAccount.token }
+      credentials: 'same-origin',
+      headers: authHeaders()
     });
     const data = await res.json();
     if (data.success) {
@@ -2205,7 +2295,8 @@ function decodeQuotedPrintable(input) {
   }
 }
 
-function sanitizeEmailHtml(rawHtml) {
+function sanitizeEmailHtml(rawHtml, allowRemoteImages = false) {
+  let blockedRemoteCount = 0;
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(rawHtml, 'text/html');
@@ -2228,8 +2319,18 @@ function sanitizeEmailHtml(rawHtml) {
           el.removeAttribute(attr.name);
           continue;
         }
-        if (name === 'style' && /(expression\s*\(|javascript:|vbscript:|behavior\s*:|@import|position\s*:\s*fixed)/i.test(rawVal)) {
+        if (!allowRemoteImages && (name === 'src' || name === 'background') && /^https?:\/\//i.test(cleanedVal)) {
+          blockedRemoteCount++;
           el.removeAttribute(attr.name);
+          continue;
+        }
+        if (name === 'style') {
+          if (/(expression\s*\(|javascript:|vbscript:|behavior\s*:|@import|position\s*:\s*fixed)/i.test(rawVal)) {
+            el.removeAttribute(attr.name);
+          } else if (!allowRemoteImages && /url\s*\(\s*['"]?\s*https?:/i.test(rawVal)) {
+            blockedRemoteCount++;
+            el.setAttribute('style', rawVal.replace(/url\s*\([^)]*\)/gi, 'none'));
+          }
         }
       }
       if (el.tagName === 'A') {
@@ -2239,25 +2340,32 @@ function sanitizeEmailHtml(rawHtml) {
     });
 
     const headStyles = Array.from(doc.querySelectorAll('style'))
-      .map((s) => (s.textContent || '').replace(/<\/?style/gi, ''))
+      .map((s) => {
+        let css = (s.textContent || '').replace(/<\/?style/gi, '');
+        if (!allowRemoteImages && /url\s*\(\s*['"]?\s*https?:/i.test(css)) {
+          blockedRemoteCount++;
+          css = css.replace(/url\s*\([^)]*\)/gi, 'none');
+        }
+        return css;
+      })
       .filter((css) => !/(expression\s*\(|javascript:|vbscript:|@import|position\s*:\s*fixed)/i.test(css))
       .join('\n');
     const safeBody = doc.body ? doc.body.innerHTML : '';
-    return { safeBody, headStyles };
+    return { safeBody, headStyles, blockedRemoteCount };
   } catch (e) {
-    return { safeBody: escapeHtml(rawHtml), headStyles: '' };
+    return { safeBody: escapeHtml(rawHtml), headStyles: '', blockedRemoteCount: 0 };
   }
 }
 
-function prepareEmailHtml(rawHtml) {
-  if (!rawHtml) return '';
+function prepareEmailHtmlWithMeta(rawHtml, allowRemoteImages = false) {
+  if (!rawHtml) return { html: '', blockedRemoteCount: 0 };
 
   let processed = rawHtml;
   if (/(?:=09|=3D|=\r?\n|=E2=80=8B)/i.test(processed)) {
     processed = decodeQuotedPrintable(processed);
   }
 
-  const { safeBody, headStyles } = sanitizeEmailHtml(processed);
+  const { safeBody, headStyles, blockedRemoteCount } = sanitizeEmailHtml(processed, allowRemoteImages);
 
   const baseTag = '<base target="_blank">';
   const defaultStyles = `
@@ -2289,7 +2397,14 @@ function prepareEmailHtml(rawHtml) {
     ${headStyles ? `<style>${headStyles}</style>` : ''}
   `;
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8">${baseTag}${defaultStyles}</head><body>${safeBody}</body></html>`;
+  return {
+    html: `<!DOCTYPE html><html><head><meta charset="utf-8">${baseTag}${defaultStyles}</head><body>${safeBody}</body></html>`,
+    blockedRemoteCount
+  };
+}
+
+function prepareEmailHtml(rawHtml) {
+  return prepareEmailHtmlWithMeta(rawHtml, false).html;
 }
 
 function showToast(msg) {
@@ -2416,6 +2531,7 @@ if (btnRecFindAccount) {
       // Switch to Step 2
       recStep1.classList.add('hidden');
       recStep1.classList.remove('active');
+      ensureTurnstileWidget('recoveryOtp', 'recTurnstile', 'recovery_otp');
       recStep2.classList.remove('hidden');
       recStep2.classList.add('active');
 
@@ -2439,12 +2555,14 @@ if (btnRecSendOtp) {
     if (btnRecSendOtpText) btnRecSendOtpText.textContent = 'Sending code...';
 
     try {
+      const tsToken = getTurnstileToken('recoveryOtp');
       const res = await fetch('/api/auth/send-recovery-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address: recMailbox })
+        body: JSON.stringify({ address: recMailbox, 'cf-turnstile-response': tsToken })
       });
       const data = await res.json();
+      resetTurnstileWidget('recoveryOtp');
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to send verification code.');
 
       if (recOtpSection) {
@@ -2500,6 +2618,7 @@ if (btnRecSubmitNewPass) {
     try {
       const res = await fetch('/api/auth/reset-password', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           address: recMailbox,
@@ -2590,10 +2709,8 @@ if (btnSaveRecoveryEmail) {
     try {
       const res = await fetch('/api/account/recovery-email', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${currentAccount.token}`
-        },
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ recoveryEmail: email })
       });
       const data = await res.json();
@@ -2946,10 +3063,8 @@ if (btnSaveDisplayName) {
     try {
       const res = await fetch('/api/account/profile', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${currentAccount.token}`
-        },
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ fullName })
       });
       const data = await res.json().catch(() => ({}));
@@ -3012,10 +3127,8 @@ if (changePasswordForm) {
     try {
       const res = await fetch('/api/account/change-password', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${currentAccount.token}`
-        },
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ oldPassword, newPassword, confirmPassword })
       });
       const data = await res.json().catch(() => ({}));
@@ -3024,7 +3137,7 @@ if (changePasswordForm) {
       }
 
       delete currentAccount.password;
-      if (data.token) currentAccount.token = data.token;
+      delete currentAccount.token;
       persistCurrentAccount(currentAccount);
       saveRecentAccount(currentAccount);
 
@@ -3063,7 +3176,8 @@ function renderBlocklist(list) {
       try {
         const res = await fetch(`/api/account/blocklist?entry=${encodeURIComponent(entry)}`, {
           method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${currentAccount.token}` }
+          credentials: 'same-origin',
+          headers: authHeaders()
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) throw new Error(data.error || 'Could not unblock.');
@@ -3082,7 +3196,8 @@ async function loadBlocklist() {
   if (!currentAccount || !blocklistItems) return;
   try {
     const res = await fetch('/api/account/blocklist', {
-      headers: { 'Authorization': `Bearer ${currentAccount.token}` }
+      credentials: 'same-origin',
+      headers: authHeaders()
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.success) {
@@ -3105,10 +3220,7 @@ if (blocklistForm) {
     try {
       const res = await fetch('/api/account/blocklist', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${currentAccount.token}`
-        },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ entry })
       });
       const data = await res.json().catch(() => ({}));
@@ -3157,10 +3269,8 @@ if (deleteAccountForm) {
     try {
       const res = await fetch('/api/account/delete', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${currentAccount.token}`
-        },
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ password, confirm: true })
       });
       const data = await res.json().catch(() => ({}));
@@ -3327,9 +3437,7 @@ if (avatarFileInput) {
       fd.append('file', optimizedFile, optimizedFile.name || 'avatar.webp');
       const res = await fetch('/api/account/avatar', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${currentAccount.token}`
-        },
+        credentials: 'same-origin',
         body: fd
       });
       const data = await res.json().catch(() => ({}));
@@ -3363,9 +3471,7 @@ if (btnRemoveAvatar) {
     try {
       const res = await fetch('/api/account/avatar', {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${currentAccount.token}`
-        }
+        credentials: 'same-origin'
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {

@@ -800,12 +800,18 @@ const ALLOWED_CORS_ORIGINS = new Set([
   'http://localhost:3001'
 ]);
 
+const TURNSTILE_EXPECTED_HOSTNAMES = new Set(['coveset.com', 'www.coveset.com']);
+const VAULT_COOKIE_NAME = '__Host-coveset_vault';
+const SESSION_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
+const SESSION_MAX_ACCOUNTS = 3;
+
 function corsHeaders(requestOrigin = '') {
   const origin = requestOrigin && ALLOWED_CORS_ORIGINS.has(requestOrigin) ? requestOrigin : 'https://coveset.com';
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Origin, X-Requested-With, Content-Type, Accept, Authorization',
+    'Access-Control-Allow-Credentials': 'true',
     'Vary': 'Origin',
     'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0'
   };
@@ -813,16 +819,166 @@ function corsHeaders(requestOrigin = '') {
 
 let _currentRequestOrigin = '';
 
-function jsonResponse(data, status = 200) {
+function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'X-Content-Type-Options': 'nosniff',
       'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
-      ...corsHeaders(_currentRequestOrigin)
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      ...corsHeaders(_currentRequestOrigin),
+      ...extraHeaders
     }
   });
+}
+
+function parseCookies(cookieHeader) {
+  const map = {};
+  if (!cookieHeader) return map;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) map[k] = v;
+  }
+  return map;
+}
+
+function readVaultCookie(request) {
+  try {
+    const cookies = parseCookies(request.headers.get('cookie') || '');
+    const raw = cookies[VAULT_COOKIE_NAME];
+    if (!raw) return { a: '', s: {} };
+    const decoded = atob(raw.replace(/-/g, '+').replace(/_/g, '/'));
+    const obj = JSON.parse(decoded);
+    const s = (obj && typeof obj.s === 'object' && obj.s) ? obj.s : {};
+    const a = (obj && typeof obj.a === 'string') ? obj.a.toLowerCase() : '';
+    return { a, s };
+  } catch (e) {
+    return { a: '', s: {} };
+  }
+}
+
+function buildVaultCookieHeader(vault) {
+  const entries = Object.entries((vault && vault.s) || {}).slice(0, SESSION_MAX_ACCOUNTS);
+  if (entries.length === 0) {
+    return `${VAULT_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+  }
+  const cleanS = {};
+  for (const [addr, sid] of entries) {
+    if (addr && sid) cleanS[addr.toLowerCase()] = String(sid);
+  }
+  const active = (vault.a && cleanS[vault.a.toLowerCase()]) ? vault.a.toLowerCase() : Object.keys(cleanS)[0];
+  const json = JSON.stringify({ a: active, s: cleanS });
+  const b64url = btoa(json).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${VAULT_COOKIE_NAME}=${b64url}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_TTL_SEC}`;
+}
+
+async function createServerSession(env, address) {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const sid = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  const now = Date.now();
+  const payload = {
+    address: address.toLowerCase(),
+    createdAt: now,
+    exp: now + SESSION_TTL_SEC * 1000
+  };
+  await env.MAIL_KV.put(`sess:${sid}`, JSON.stringify(payload), { expirationTtl: SESSION_TTL_SEC });
+  return sid;
+}
+
+async function resolveSessionById(env, sid) {
+  if (!sid || typeof sid !== 'string' || !/^[a-f0-9]{64}$/.test(sid)) return null;
+  try {
+    const raw = await env.MAIL_KV.get(`sess:${sid}`);
+    if (!raw) return null;
+    const sess = JSON.parse(raw);
+    if (!sess || !sess.address || !sess.exp || sess.exp < Date.now()) {
+      await env.MAIL_KV.delete(`sess:${sid}`).catch(() => {});
+      return null;
+    }
+    const addr = String(sess.address).toLowerCase();
+    if (!isAllowedAddress(addr)) return null;
+    const accRaw = await env.MAIL_KV.get(`acc:${addr}`);
+    if (!accRaw) return null;
+    const acc = JSON.parse(accRaw);
+    if (!acc || acc.disabled) return null;
+    if (acc.passwordChangedAt && sess.createdAt < acc.passwordChangedAt) {
+      await env.MAIL_KV.delete(`sess:${sid}`).catch(() => {});
+      return null;
+    }
+    return { address: addr, acc, sess };
+  } catch (e) {
+    return null;
+  }
+}
+
+function addSessionToVault(vault, address, sid) {
+  const cleanAddr = address.toLowerCase();
+  const nextS = {};
+  nextS[cleanAddr] = sid;
+  for (const [k, v] of Object.entries((vault && vault.s) || {})) {
+    if (k.toLowerCase() === cleanAddr) continue;
+    if (Object.keys(nextS).length >= SESSION_MAX_ACCOUNTS) break;
+    nextS[k.toLowerCase()] = v;
+  }
+  return { a: cleanAddr, s: nextS };
+}
+
+function buildPublicAccount(address, acc, gdriveData = null) {
+  return {
+    id: address,
+    mailboxId: acc ? (acc.mailboxId || null) : null,
+    address,
+    fullName: acc ? (acc.fullName || null) : null,
+    avatarUrl: acc ? (acc.avatarUrl || null) : null,
+    recoveryEmail: acc ? (acc.recoveryEmail || null) : null,
+    gdriveLinked: Boolean(gdriveData),
+    driveEmail: gdriveData ? gdriveData.driveEmail : null,
+    driveFileId: gdriveData ? gdriveData.fileId : null,
+    webViewLink: gdriveData ? gdriveData.webViewLink : null,
+    createdAt: acc ? (acc.createdAt || new Date().toISOString()) : new Date().toISOString()
+  };
+}
+
+async function verifyTurnstileToken(env, token, expectedAction, clientIp) {
+  if (!env.TURNSTILE_SECRET) {
+    return { ok: true, skipped: true };
+  }
+  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) {
+    return { ok: false, error: 'Security verification required. Please complete the check and try again.' };
+  }
+  try {
+    const form = new URLSearchParams({
+      secret: env.TURNSTILE_SECRET,
+      response: token
+    });
+    if (clientIp && clientIp !== 'unknown') form.set('remoteip', clientIp);
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(10000),
+      body: form
+    });
+    if (!res.ok) return { ok: false, error: 'Security verification unavailable. Please try again.' };
+    const result = await res.json();
+    if (!result || result.success !== true) {
+      return { ok: false, error: 'Security verification failed. Please retry.' };
+    }
+    if (expectedAction && result.action !== expectedAction) {
+      return { ok: false, error: 'Security verification action mismatch.' };
+    }
+    if (!TURNSTILE_EXPECTED_HOSTNAMES.has(String(result.hostname || '').toLowerCase())) {
+      return { ok: false, error: 'Security verification domain mismatch.' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: 'Security verification error. Please try again.' };
+  }
 }
 
 export default {
@@ -1188,6 +1344,12 @@ export default {
           return jsonResponse({ success: false, error: 'Request rejected.' }, 400);
         }
 
+        // Cloudflare Turnstile server-side verification
+        const tsCheck = await verifyTurnstileToken(env, body['cf-turnstile-response'] || body.turnstileToken || '', 'signup', clientIp);
+        if (!tsCheck.ok) {
+          return jsonResponse({ success: false, error: tsCheck.error }, 403);
+        }
+
         const { username, domain, password, confirmPassword, recoveryEmail, fullName } = body;
         if (!username || typeof username !== 'string' || !username.trim()) {
           return jsonResponse({ success: false, error: 'Username is required. Random email creation is disabled.' }, 400);
@@ -1296,27 +1458,15 @@ export default {
           console.warn('New account pre-existing cleanup notice:', cleanErr);
         }
 
-        const token = btoa(`${address}:${passHash}:${Date.now()}`);
+        const sid = await createServerSession(env, address);
+        const vault = addSessionToVault(readVaultCookie(request), address, sid);
         const gdriveRaw = await env.MAIL_KV.get(`gdrive:${address}`);
         const gdriveData = gdriveRaw ? JSON.parse(gdriveRaw) : null;
 
         return jsonResponse({
           success: true,
-          account: {
-            id: address,
-            mailboxId: accountRecord.mailboxId,
-            address,
-            fullName: accountRecord.fullName || null,
-            avatarUrl: accountRecord.avatarUrl || null,
-            token,
-            recoveryEmail: accountRecord.recoveryEmail,
-            gdriveLinked: !!gdriveRaw,
-            driveEmail: gdriveData ? gdriveData.driveEmail : null,
-            driveFileId: gdriveData ? gdriveData.fileId : null,
-            webViewLink: gdriveData ? gdriveData.webViewLink : null,
-            createdAt: accountRecord.createdAt
-          }
-        });
+          account: buildPublicAccount(address, accountRecord, gdriveData)
+        }, 200, { 'Set-Cookie': buildVaultCookieHeader(vault) });
       }
 
       // 3. Login
@@ -1349,7 +1499,8 @@ export default {
           return jsonResponse({ success: false, error: 'Invalid email or password. Password সঠিক নয় অথবা একাউন্টটি পাওয়া যায়নি।' }, 401);
         }
 
-        const token = btoa(`${cleanAddress}:${passHash}:${Date.now()}`);
+        const sid = await createServerSession(env, cleanAddress);
+        const vault = addSessionToVault(readVaultCookie(request), cleanAddress, sid);
         const gdriveRaw = await env.MAIL_KV.get(`gdrive:${cleanAddress}`);
         const gdriveData = gdriveRaw ? JSON.parse(gdriveRaw) : null;
         const currentAcc = existing ? JSON.parse(existing) : null;
@@ -1365,21 +1516,8 @@ export default {
 
         return jsonResponse({
           success: true,
-          account: {
-            id: cleanAddress,
-            mailboxId: currentAcc ? currentAcc.mailboxId : null,
-            address: cleanAddress,
-            fullName: currentAcc ? (currentAcc.fullName || null) : null,
-            avatarUrl: currentAcc ? (currentAcc.avatarUrl || null) : null,
-            token,
-            recoveryEmail: currentAcc ? (currentAcc.recoveryEmail || null) : null,
-            gdriveLinked: !!gdriveRaw,
-            driveEmail: gdriveData ? gdriveData.driveEmail : null,
-            driveFileId: gdriveData ? gdriveData.fileId : null,
-            webViewLink: gdriveData ? gdriveData.webViewLink : null,
-            createdAt: currentAcc ? currentAcc.createdAt : new Date().toISOString()
-          }
-        });
+          account: buildPublicAccount(cleanAddress, currentAcc, gdriveData)
+        }, 200, { 'Set-Cookie': buildVaultCookieHeader(vault) });
       }
 
       // Helper to mask email (e.g. tamim.hasan2005@gmail.com -> t***5@gmail.com)
@@ -1400,6 +1538,11 @@ export default {
         const { address } = body;
         if (!address || !address.trim()) {
           return jsonResponse({ success: false, error: 'Mailbox address is required.' }, 400);
+        }
+
+        const otpTs = await verifyTurnstileToken(env, body['cf-turnstile-response'] || body.turnstileToken || '', 'recovery_otp', otpIp);
+        if (!otpTs.ok) {
+          return jsonResponse({ success: false, error: otpTs.error }, 403);
         }
 
         const cleanAddress = address.trim().toLowerCase();
@@ -1448,6 +1591,11 @@ export default {
         const { address } = body;
         if (!address || !address.trim()) {
           return jsonResponse({ success: false, error: 'Mailbox address is required.' }, 400);
+        }
+
+        const otpTs = await verifyTurnstileToken(env, body['cf-turnstile-response'] || body.turnstileToken || '', 'recovery_otp', otpIp);
+        if (!otpTs.ok) {
+          return jsonResponse({ success: false, error: otpTs.error }, 403);
         }
 
         const cleanAddress = address.trim().toLowerCase();
@@ -1590,49 +1738,167 @@ export default {
           return jsonResponse({ success: false, error: 'Verification failed. OTP সঠিক নয় অথবা Google Account টি মেলেনি।' }, 401);
         }
 
-        // Verification successful: Update password hash in KV
+        // Verification successful: Update password hash & revoke all previous sessions
         const newPassHash = await hashPassword(newPassword.trim());
         accData.passwordHash = newPassHash;
+        accData.passwordChangedAt = Date.now();
         accData.updatedAt = new Date().toISOString();
         await env.MAIL_KV.put(accountKey, JSON.stringify(accData));
 
-        const token = btoa(`${cleanAddress}:${newPassHash}:${Date.now()}`);
+        const sid = await createServerSession(env, cleanAddress);
+        const vault = addSessionToVault(readVaultCookie(request), cleanAddress, sid);
 
         return jsonResponse({
           success: true,
           message: 'Password successfully changed! আপনার পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে।',
-          account: {
-            id: cleanAddress,
-            address: cleanAddress,
-            token,
-            gdriveLinked: !!gdriveRaw,
-            driveEmail: gdriveData ? gdriveData.driveEmail : null,
-            driveFileId: gdriveData ? gdriveData.fileId : null,
-            webViewLink: gdriveData ? gdriveData.webViewLink : null,
-            createdAt: accData.createdAt
+          account: buildPublicAccount(cleanAddress, accData, gdriveData)
+        }, 200, { 'Set-Cookie': buildVaultCookieHeader(vault) });
+      }
+
+      // Authenticate via HttpOnly __Host-coveset_vault cookie first (CSRF-checked), fallback to legacy Bearer token
+      const vaultState = readVaultCookie(request);
+      let authenticatedAddress = '';
+      let activeSessionId = '';
+      let authenticatedViaCookie = false;
+
+      if (vaultState.a && vaultState.s && vaultState.s[vaultState.a]) {
+        const candidateSid = vaultState.s[vaultState.a];
+        const resolved = await resolveSessionById(env, candidateSid);
+        if (resolved) {
+          authenticatedAddress = resolved.address;
+          activeSessionId = candidateSid;
+          authenticatedViaCookie = true;
+        }
+      }
+
+      if (!authenticatedAddress) {
+        const authHeader = request.headers.get('authorization') || '';
+        if (authHeader.startsWith('Bearer ')) {
+          try {
+            const decodedToken = atob(authHeader.replace('Bearer ', '').trim());
+            const parts = decodedToken.split(':');
+            const candidateAddr = parts[0] ? parts[0].trim().toLowerCase() : '';
+            const candidateHash = parts[1] ? parts[1].trim() : '';
+            if (candidateAddr && candidateHash && isAllowedAddress(candidateAddr)) {
+              const rawAcc = await env.MAIL_KV.get(`acc:${candidateAddr}`);
+              if (rawAcc) {
+                const accObj = JSON.parse(rawAcc);
+                if (accObj && accObj.passwordHash && !accObj.disabled && timingSafeEqualStr(accObj.passwordHash, candidateHash)) {
+                  authenticatedAddress = candidateAddr;
+                }
+              }
+            }
+          } catch(e) {}
+        }
+      }
+
+      // CSRF Origin guard for cookie-authenticated state-changing requests
+      const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+      if (authenticatedViaCookie && isMutating) {
+        const reqOrigin = request.headers.get('origin') || '';
+        if (reqOrigin && !ALLOWED_CORS_ORIGINS.has(reqOrigin)) {
+          return jsonResponse({ success: false, error: 'Cross-origin request denied.' }, 403);
+        }
+      }
+
+      // 3D. Auth Session Inspection (+ seamless one-time Bearer -> HttpOnly Cookie migration)
+      if (pathname === '/auth/me' && method === 'GET') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: true, authenticated: false, account: null, savedAccounts: [] });
+        }
+        let nextVault = { a: vaultState.a, s: { ...vaultState.s } };
+        let setCookieHdr = {};
+        if (!authenticatedViaCookie) {
+          const newSid = await createServerSession(env, authenticatedAddress);
+          nextVault = addSessionToVault(nextVault, authenticatedAddress, newSid);
+          setCookieHdr = { 'Set-Cookie': buildVaultCookieHeader(nextVault) };
+        }
+        const rawActiveAcc = await env.MAIL_KV.get(`acc:${authenticatedAddress}`);
+        const activeAcc = rawActiveAcc ? JSON.parse(rawActiveAcc) : null;
+        const gdriveRaw = await env.MAIL_KV.get(`gdrive:${authenticatedAddress}`);
+        const gdriveData = gdriveRaw ? JSON.parse(gdriveRaw) : null;
+
+        const savedAccounts = [];
+        for (const [addr, sid] of Object.entries(nextVault.s || {})) {
+          const r = await resolveSessionById(env, sid);
+          if (r) {
+            savedAccounts.push({
+              address: r.address,
+              mailboxId: r.acc.mailboxId || null,
+              fullName: r.acc.fullName || null,
+              avatarUrl: r.acc.avatarUrl || null,
+              recoveryEmail: r.acc.recoveryEmail || null
+            });
           }
+        }
+        return jsonResponse({
+          success: true,
+          authenticated: true,
+          account: buildPublicAccount(authenticatedAddress, activeAcc, gdriveData),
+          savedAccounts
+        }, 200, setCookieHdr);
+      }
+
+      // 3E. Logout (revokes server session & removes from HttpOnly vault cookie)
+      if (pathname === '/auth/logout' && method === 'POST') {
+        const nextS = { ...vaultState.s };
+        if (activeSessionId) {
+          await env.MAIL_KV.delete(`sess:${activeSessionId}`).catch(() => {});
+        }
+        if (authenticatedAddress && nextS[authenticatedAddress]) {
+          await env.MAIL_KV.delete(`sess:${nextS[authenticatedAddress]}`).catch(() => {});
+          delete nextS[authenticatedAddress];
+        }
+        if (vaultState.a && nextS[vaultState.a]) {
+          await env.MAIL_KV.delete(`sess:${nextS[vaultState.a]}`).catch(() => {});
+          delete nextS[vaultState.a];
+        }
+        const remainingKeys = Object.keys(nextS);
+        const nextVault = { a: remainingKeys[0] || '', s: nextS };
+        return jsonResponse({ success: true, message: 'Signed out.' }, 200, {
+          'Set-Cookie': buildVaultCookieHeader(nextVault)
         });
       }
 
-      // Helper to verify Bearer token from header against stored account passwordHash & allowed domains
-      const authHeader = request.headers.get('authorization') || '';
-      let authenticatedAddress = '';
-      if (authHeader.startsWith('Bearer ')) {
-        try {
-          const decodedToken = atob(authHeader.replace('Bearer ', '').trim());
-          const parts = decodedToken.split(':');
-          const candidateAddr = parts[0] ? parts[0].trim().toLowerCase() : '';
-          const candidateHash = parts[1] ? parts[1].trim() : '';
-          if (candidateAddr && candidateHash && isAllowedAddress(candidateAddr)) {
-            const rawAcc = await env.MAIL_KV.get(`acc:${candidateAddr}`);
-            if (rawAcc) {
-              const accObj = JSON.parse(rawAcc);
-              if (accObj && accObj.passwordHash && !accObj.disabled && timingSafeEqualStr(accObj.passwordHash, candidateHash)) {
-                authenticatedAddress = candidateAddr;
-              }
-            }
-          }
-        } catch(e) {}
+      // 3F. Switch active mailbox inside HttpOnly session vault (zero JS tokens!)
+      if (pathname === '/auth/switch' && method === 'POST') {
+        let body = {};
+        try { body = await request.json(); } catch (e) {
+          return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+        }
+        const targetAddr = String(body.address || '').trim().toLowerCase();
+        const targetSid = vaultState.s && vaultState.s[targetAddr];
+        const resolved = await resolveSessionById(env, targetSid);
+        if (!resolved) {
+          return jsonResponse({ success: false, error: 'Session expired. Please enter your password to switch.' }, 401);
+        }
+        const nextVault = { a: resolved.address, s: { ...vaultState.s } };
+        const gdriveRaw = await env.MAIL_KV.get(`gdrive:${resolved.address}`);
+        const gdriveData = gdriveRaw ? JSON.parse(gdriveRaw) : null;
+        return jsonResponse({
+          success: true,
+          account: buildPublicAccount(resolved.address, resolved.acc, gdriveData)
+        }, 200, { 'Set-Cookie': buildVaultCookieHeader(nextVault) });
+      }
+
+      // 3G. Remove a saved account from HttpOnly session vault & revoke its session
+      if (pathname === '/auth/remove-saved' && method === 'POST') {
+        let body = {};
+        try { body = await request.json(); } catch (e) {
+          return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+        }
+        const targetAddr = String(body.address || '').trim().toLowerCase();
+        const nextS = { ...vaultState.s };
+        if (nextS[targetAddr]) {
+          await env.MAIL_KV.delete(`sess:${nextS[targetAddr]}`).catch(() => {});
+          delete nextS[targetAddr];
+        }
+        const remainingKeys = Object.keys(nextS);
+        const nextActive = (vaultState.a && nextS[vaultState.a]) ? vaultState.a : (remainingKeys[0] || '');
+        const nextVault = { a: nextActive, s: nextS };
+        return jsonResponse({ success: true }, 200, {
+          'Set-Cookie': buildVaultCookieHeader(nextVault)
+        });
       }
 
       // 4. Messages (List) - Authoritative Zero-Loss Index + Atomic Per-Message Merge
@@ -2576,15 +2842,16 @@ export default {
 
         const newHash = await hashPassword(newPass);
         accData.passwordHash = newHash;
+        accData.passwordChangedAt = Date.now();
         accData.updatedAt = new Date().toISOString();
         await env.MAIL_KV.put(accountKey, JSON.stringify(accData));
 
-        const newToken = btoa(`${authenticatedAddress}:${newHash}:${Date.now()}`);
+        const newSid = await createServerSession(env, authenticatedAddress);
+        const vault = addSessionToVault(vaultState, authenticatedAddress, newSid);
         return jsonResponse({
           success: true,
-          message: 'Password updated successfully.',
-          token: newToken
-        });
+          message: 'Password updated successfully.'
+        }, 200, { 'Set-Cookie': buildVaultCookieHeader(vault) });
       }
 
       // 10G. Sender Blocklist (GET / POST / DELETE)
@@ -2718,10 +2985,21 @@ export default {
           await env.MAIL_KV.delete(k).catch(() => {});
         }
 
+        if (activeSessionId) {
+          await env.MAIL_KV.delete(`sess:${activeSessionId}`).catch(() => {});
+        }
+        const nextS = { ...vaultState.s };
+        if (nextS[authenticatedAddress]) {
+          await env.MAIL_KV.delete(`sess:${nextS[authenticatedAddress]}`).catch(() => {});
+          delete nextS[authenticatedAddress];
+        }
+        const remainingKeys = Object.keys(nextS);
+        const nextVault = { a: remainingKeys[0] || '', s: nextS };
+
         return jsonResponse({
           success: true,
           message: 'Your account and all emails have been permanently deleted.'
-        });
+        }, 200, { 'Set-Cookie': buildVaultCookieHeader(nextVault) });
       }
 
       // 11. Mailbox Full Database Sync & Export (Cross-Device Multi-User Sync)
@@ -2788,10 +3066,10 @@ export default {
           'DELETE FROM messages WHERE timestamp < ?'
         ).bind(cutoffTs).run();
 
-        // 3. Clean expired body:* and rate-limit keys from kv_store
+        // 3. Clean expired body:*, rate-limit, and session keys from kv_store
         await env.MAIL_DB.prepare(
-          "DELETE FROM kv_store WHERE (k LIKE 'body:%' AND updated_at < ?) OR (k LIKE 'rl:%' AND updated_at < ?)"
-        ).bind(cutoffTs, rlCutoffTs).run();
+          "DELETE FROM kv_store WHERE (k LIKE 'body:%' AND updated_at < ?) OR (k LIKE 'rl:%' AND updated_at < ?) OR (k LIKE 'sess:%' AND updated_at < ?)"
+        ).bind(cutoffTs, rlCutoffTs, Date.now() - (SESSION_TTL_SEC * 1000)).run();
 
         // 4. Trim 60+ day old items from inbox:* and sent:* lists
         const listRows = await env.MAIL_DB.prepare(

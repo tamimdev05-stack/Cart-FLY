@@ -9994,6 +9994,60 @@ html[data-theme="dark"] .coveset-logo-dark {
   }
 }
 
+/* =====================================================================
+ * v5.43: Turnstile Security Check & Remote Image Privacy Banner
+ * ===================================================================== */
+.mf-turnstile-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 4px;
+  min-height: 65px;
+}
+
+.mf-turnstile-wrap[hidden] {
+  display: none !important;
+}
+
+.modal-turnstile-wrap {
+  margin: 10px 0 12px;
+}
+
+.remote-images-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--mf-bg, #f8f8f6);
+  border-bottom: 1px solid var(--mf-line, #d4d4d0);
+  color: var(--mf-muted, #666662);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.remote-images-banner.hidden {
+  display: none !important;
+}
+
+.btn-load-remote-images {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--mf-line, #d4d4d0);
+  background: var(--mf-surface, #ffffff);
+  color: var(--mf-ink, #171717);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.btn-load-remote-images:hover {
+  background: var(--mf-hover, #e8e8e4);
+}
+
 @media (max-width: 860px) {
   .mf-seo-grid,
   .mf-seo-steps-grid {

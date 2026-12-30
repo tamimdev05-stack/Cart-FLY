@@ -149,8 +149,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.41">
-  <script src="/boot.js?v=5.42"></script>
+  <link rel="stylesheet" href="/style.css?v=5.43">
+  <script src="/boot.js?v=5.43"></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
   <!-- Ambient Atmospheric Lighting -->
@@ -370,6 +371,10 @@
               </div>
 
               <input type="text" id="mfWebsite" name="website" autocomplete="off" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;">
+
+              <div id="mfTurnstileWrap" class="mf-turnstile-wrap" hidden>
+                <div id="mfTurnstile"></div>
+              </div>
 
               <button class="mf-primary" id="mfSubmitBtn" type="submit">
                 <span id="mfSubmitLabel">Log in</span>
@@ -632,6 +637,10 @@
             <div class="reader-body">
               <div id="panePreview" class="body-pane active">
                 <div class="email-sheet-wrap">
+                  <div id="remoteImagesBanner" class="remote-images-banner hidden" role="status">
+                    <span>External images are blocked to protect your privacy.</span>
+                    <button type="button" id="btnLoadRemoteImages" class="btn-load-remote-images">Load images</button>
+                  </div>
                   <iframe id="emailFrame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Email content"></iframe>
                 </div>
               </div>
@@ -835,7 +844,7 @@
                   <div class="settings-field-wrap">
                     <label for="cpNewPassword">New password</label>
                     <div class="settings-pass-box">
-                      <input type="password" id="cpNewPassword" class="settings-text-input" placeholder="At least 6 characters" required minlength="6" autocomplete="new-password" />
+                      <input type="password" id="cpNewPassword" class="settings-text-input" placeholder="At least 8 characters" required minlength="8" autocomplete="new-password" />
                       <button type="button" class="settings-eye-btn cp-eye" data-target="cpNewPassword" aria-label="Show new password">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                       </button>
@@ -844,7 +853,7 @@
                   <div class="settings-field-wrap">
                     <label for="cpConfirmPassword">Confirm new password</label>
                     <div class="settings-pass-box">
-                      <input type="password" id="cpConfirmPassword" class="settings-text-input" placeholder="Re-enter new password" required minlength="6" autocomplete="new-password" />
+                      <input type="password" id="cpConfirmPassword" class="settings-text-input" placeholder="Re-enter new password" required minlength="8" autocomplete="new-password" />
                       <button type="button" class="settings-eye-btn cp-eye" data-target="cpConfirmPassword" aria-label="Show confirm password">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                       </button>
@@ -1004,7 +1013,7 @@
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
             </div>
-            <input type="password" id="modalRegPassword" placeholder="Set password (min 6 chars)" required minlength="6" autocomplete="new-password" />
+            <input type="password" id="modalRegPassword" placeholder="Set password (min 8 chars)" required minlength="8" autocomplete="new-password" />
             <button type="button" id="modalToggleRegPass" class="btn-eye-toggle" title="Toggle password visibility">
               <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -1022,13 +1031,17 @@
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
             </div>
-            <input type="password" id="modalRegPasswordConfirm" placeholder="Confirm password" required minlength="6" autocomplete="new-password" />
+            <input type="password" id="modalRegPasswordConfirm" placeholder="Confirm password" required minlength="8" autocomplete="new-password" />
             <button type="button" id="modalToggleRegPassConfirm" class="btn-eye-toggle" title="Toggle confirm password visibility">
               <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                 <circle cx="12" cy="12" r="3"></circle>
               </svg>
             </button>
+          </div>
+
+          <div class="mf-turnstile-wrap modal-turnstile-wrap">
+            <div id="modalTurnstile"></div>
           </div>
 
           <button type="submit" id="modalSubmitCreateBtn" class="btn-gradient-submit">
@@ -1223,6 +1236,10 @@
             </div>
           </div>
 
+          <div class="mf-turnstile-wrap modal-turnstile-wrap">
+            <div id="recTurnstile"></div>
+          </div>
+
           <div class="rec-method-options">
             <!-- Send 6-Digit Verification Code -->
             <button type="button" id="btnRecSendOtp" class="btn-rec-otp">
@@ -1256,7 +1273,7 @@
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
             </div>
-            <input type="password" id="recNewPassword" placeholder="New password (min 6 chars)" required minlength="6" autocomplete="new-password" />
+            <input type="password" id="recNewPassword" placeholder="New password (min 8 chars)" required minlength="8" autocomplete="new-password" />
           </div>
           <button type="button" id="btnRecSubmitNewPass" class="btn-gradient-submit">
             <span>Set New Password & Sign In</span>
@@ -1357,6 +1374,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.42"></script>
+  <script src="/app.js?v=5.43"></script>
 </body>
 </html>
