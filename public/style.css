@@ -7751,3 +7751,129 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
   color: var(--mf-muted);
   text-align: center;
 }
+
+
+/* ==========================================================================
+   PROFILE AVATAR UPLOAD & DISPLAY (v5.24)
+   ========================================================================== */
+
+.profile-user-icon {
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+
+.profile-user-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.dropdown-avatar-upload-btn {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--mf-line);
+  background: var(--mf-hover);
+  color: var(--mf-ink);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: visible;
+  display: grid;
+  place-items: center;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.dropdown-avatar-upload-btn:hover {
+  border-color: var(--mf-ink);
+}
+
+.dropdown-avatar-upload-btn.is-uploading {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.dropdown-avatar-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--mf-ink);
+}
+
+.dropdown-avatar-inner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.avatar-camera-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--mf-button);
+  color: var(--mf-onbutton);
+  border: 2px solid var(--mf-surface);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.dropdown-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+}
+
+.dropdown-status-badge {
+  margin-top: 0 !important;
+}
+
+.avatar-text-action {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mf-muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color 0.14s ease;
+}
+
+.avatar-text-action:hover {
+  color: var(--mf-ink);
+}
+
+.avatar-text-action.avatar-remove {
+  color: var(--mf-danger);
+}
+
+.avatar-text-action.hidden {
+  display: none !important;
+}
+
+.modal-saved-avatar {
+  overflow: hidden;
+}
+
+.modal-saved-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

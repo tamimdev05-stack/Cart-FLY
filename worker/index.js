@@ -1068,6 +1068,7 @@ export default {
             id: address,
             address,
             fullName: accountRecord.fullName || null,
+            avatarUrl: accountRecord.avatarUrl || null,
             password: password.trim(),
             token,
             recoveryEmail: accountRecord.recoveryEmail,
@@ -1121,6 +1122,7 @@ export default {
             id: cleanAddress,
             address: cleanAddress,
             fullName: currentAcc ? (currentAcc.fullName || null) : null,
+            avatarUrl: currentAcc ? (currentAcc.avatarUrl || null) : null,
             password: password.trim(),
             token,
             recoveryEmail: currentAcc ? (currentAcc.recoveryEmail || null) : null,
@@ -2144,6 +2146,113 @@ export default {
           success: true,
           message: 'Recovery email updated successfully!',
           recoveryEmail: cleanRecovery
+        });
+      }
+
+      // 10C. Upload / Update Profile Avatar
+      if (pathname === '/account/avatar' && method === 'POST') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required. Please sign in.' }, 401);
+        }
+
+        // Per-account upload rate limit (10 uploads / 10 minutes)
+        const rlKey = `avatar_rl:${authenticatedAddress}`;
+        const rlRaw = await env.MAIL_KV.get(rlKey);
+        const rlCount = rlRaw ? parseInt(rlRaw, 10) || 0 : 0;
+        if (rlCount >= 10) {
+          return jsonResponse({ success: false, error: 'Too many uploads. Please wait a few minutes and try again.' }, 429);
+        }
+
+        const contentType = request.headers.get('content-type') || '';
+        const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        const MAX_AVATAR_BYTES = 3 * 1024 * 1024; // 3 MB
+
+        let fileBlob = null;
+        let fileName = 'avatar.png';
+
+        if (contentType.includes('multipart/form-data')) {
+          const form = await request.formData();
+          const f = form.get('file');
+          if (!f || typeof f === 'string') {
+            return jsonResponse({ success: false, error: 'Please select an image file.' }, 400);
+          }
+          if (!ALLOWED_IMAGE_TYPES.includes((f.type || '').toLowerCase())) {
+            return jsonResponse({ success: false, error: 'Only JPG, PNG, WebP, or GIF images are allowed.' }, 400);
+          }
+          if (f.size > MAX_AVATAR_BYTES) {
+            return jsonResponse({ success: false, error: 'Image must be smaller than 3 MB.' }, 400);
+          }
+          fileBlob = f;
+          fileName = f.name || fileName;
+        } else {
+          return jsonResponse({ success: false, error: 'Invalid upload format. Please upload an image file.' }, 400);
+        }
+
+        const cloudName = env.MEDIA_CLOUD_NAME || 'dm5gwdq74';
+        const uploadPreset = env.MEDIA_UPLOAD_PRESET || 'ml_default';
+
+        const upstreamForm = new FormData();
+        upstreamForm.append('file', fileBlob, fileName);
+        upstreamForm.append('upload_preset', uploadPreset);
+        upstreamForm.append('folder', 'mailflux-avatars');
+
+        const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+          method: 'POST',
+          body: upstreamForm
+        });
+
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok || !uploadData.secure_url) {
+          console.error('Avatar upstream upload failed:', uploadRes.status, uploadData?.error?.message || 'unknown');
+          return jsonResponse({ success: false, error: 'Could not upload profile photo. Please try again.' }, 502);
+        }
+
+        // Optimize delivered avatar URL (256x256 square crop, auto format/quality)
+        const rawSecureUrl = String(uploadData.secure_url);
+        const optimizedUrl = rawSecureUrl.includes('/image/upload/')
+          ? rawSecureUrl.replace('/image/upload/', '/image/upload/c_fill,w_256,h_256,g_face,f_auto,q_auto/')
+          : rawSecureUrl;
+
+        const accountKey = `acc:${authenticatedAddress}`;
+        const accRaw = await env.MAIL_KV.get(accountKey);
+        if (!accRaw) {
+          return jsonResponse({ success: false, error: 'Account not found.' }, 404);
+        }
+
+        const accData = JSON.parse(accRaw);
+        accData.avatarUrl = optimizedUrl;
+        accData.updatedAt = new Date().toISOString();
+        await env.MAIL_KV.put(accountKey, JSON.stringify(accData));
+        await env.MAIL_KV.put(rlKey, String(rlCount + 1), { expirationTtl: 600 });
+
+        return jsonResponse({
+          success: true,
+          message: 'Profile photo updated.',
+          avatarUrl: optimizedUrl
+        });
+      }
+
+      // 10D. Remove Profile Avatar
+      if (pathname === '/account/avatar' && method === 'DELETE') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required. Please sign in.' }, 401);
+        }
+
+        const accountKey = `acc:${authenticatedAddress}`;
+        const accRaw = await env.MAIL_KV.get(accountKey);
+        if (!accRaw) {
+          return jsonResponse({ success: false, error: 'Account not found.' }, 404);
+        }
+
+        const accData = JSON.parse(accRaw);
+        accData.avatarUrl = null;
+        accData.updatedAt = new Date().toISOString();
+        await env.MAIL_KV.put(accountKey, JSON.stringify(accData));
+
+        return jsonResponse({
+          success: true,
+          message: 'Profile photo removed.',
+          avatarUrl: null
         });
       }
 

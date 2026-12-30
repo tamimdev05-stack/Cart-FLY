@@ -820,7 +820,7 @@ function renderActiveSession() {
   const initial = shortHandle.charAt(0).toUpperCase();
 
   // Navbar Profile Button
-  if (navAvatar) navAvatar.textContent = initial;
+  renderProfileAvatars();
   if (navUsername) {
     navUsername.textContent = shortHandle;
     if (currentAccount.fullName) {
@@ -1382,6 +1382,7 @@ function saveRecentAccount(account) {
     list.unshift({
       address: account.address,
       password: account.password,
+      avatarUrl: account.avatarUrl || null,
       savedAt: new Date().toISOString()
     });
     list = list.slice(0, MAX_SAVED_ACCOUNTS);
@@ -1425,8 +1426,11 @@ function renderRecentAccounts() {
           const initial = (getShortName(acc.address).charAt(0) || 'M').toUpperCase();
           const item = document.createElement('div');
           item.className = 'modal-saved-item' + (isCurr ? ' active' : '');
+          const avatarHtml = acc.avatarUrl
+            ? `<img src="${escapeHtml(acc.avatarUrl)}" alt="" />`
+            : escapeHtml(initial);
           item.innerHTML = `
-            <span class="modal-saved-avatar">${escapeHtml(initial)}</span>
+            <span class="modal-saved-avatar">${avatarHtml}</span>
             <span class="modal-saved-addr" title="${escapeHtml(acc.address)}">${escapeHtml(acc.address)}</span>
             <span class="modal-saved-status ${isCurr ? 'is-active' : 'is-switch'}">${isCurr ? 'Active' : 'Switch'}</span>
             ${isCurr ? '' : '<button type="button" class="modal-saved-remove" title="Remove from saved list" aria-label="Remove saved account">×</button>'}
@@ -2461,5 +2465,134 @@ if (btnMobileBackToList) {
     allCards.forEach(c => c.classList.remove('active'));
     if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
     if (readerPane) readerPane.classList.add('hidden');
+  });
+}
+
+// ==========================================================================
+// PROFILE PHOTO UPLOAD & REMOVE
+// ==========================================================================
+const dropdownAvatarBtn = document.getElementById('dropdownAvatarBtn');
+const dropdownAvatarContent = document.getElementById('dropdownAvatarContent');
+const avatarFileInput = document.getElementById('avatarFileInput');
+const btnUploadAvatar = document.getElementById('btnUploadAvatar');
+const btnRemoveAvatar = document.getElementById('btnRemoveAvatar');
+
+function renderProfileAvatars() {
+  if (!currentAccount) return;
+  const initial = (getShortName(currentAccount.address).charAt(0) || 'U').toUpperCase();
+  const url = currentAccount.avatarUrl || '';
+
+  if (navAvatar) {
+    if (url) {
+      navAvatar.innerHTML = `<img src="${escapeHtml(url)}" alt="Profile photo" />`;
+    } else {
+      navAvatar.textContent = initial;
+    }
+  }
+  if (dropdownAvatarContent) {
+    if (url) {
+      dropdownAvatarContent.innerHTML = `<img src="${escapeHtml(url)}" alt="Profile photo" />`;
+    } else {
+      dropdownAvatarContent.textContent = initial;
+    }
+  }
+  if (btnUploadAvatar) {
+    btnUploadAvatar.textContent = url ? 'Change photo' : 'Upload photo';
+  }
+  if (btnRemoveAvatar) {
+    btnRemoveAvatar.classList.toggle('hidden', !url);
+  }
+}
+
+function triggerAvatarPicker(e) {
+  if (e) e.stopPropagation();
+  if (!currentAccount || !avatarFileInput) return;
+  avatarFileInput.value = '';
+  avatarFileInput.click();
+}
+
+if (dropdownAvatarBtn) dropdownAvatarBtn.addEventListener('click', triggerAvatarPicker);
+if (btnUploadAvatar) btnUploadAvatar.addEventListener('click', triggerAvatarPicker);
+
+if (avatarFileInput) {
+  avatarFileInput.addEventListener('change', async () => {
+    if (!currentAccount || !avatarFileInput.files || !avatarFileInput.files[0]) return;
+    const file = avatarFileInput.files[0];
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowed.includes((file.type || '').toLowerCase())) {
+      showToast('Please choose a JPG, PNG, WebP, or GIF image.');
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      showToast('Image must be smaller than 3 MB.');
+      return;
+    }
+
+    if (dropdownAvatarBtn) dropdownAvatarBtn.classList.add('is-uploading');
+    if (btnUploadAvatar) {
+      btnUploadAvatar.disabled = true;
+      btnUploadAvatar.textContent = 'Uploading...';
+    }
+
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/account/avatar', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${currentAccount.token}`
+        },
+        body: fd
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.avatarUrl) {
+        throw new Error(data.error || 'Could not upload profile photo.');
+      }
+
+      currentAccount.avatarUrl = data.avatarUrl;
+      persistCurrentAccount(currentAccount);
+      saveRecentAccount(currentAccount);
+      renderProfileAvatars();
+      showToast('Profile photo updated');
+    } catch (err) {
+      showToast(err.message || 'Could not upload profile photo.');
+    } finally {
+      if (dropdownAvatarBtn) dropdownAvatarBtn.classList.remove('is-uploading');
+      if (btnUploadAvatar) {
+        btnUploadAvatar.disabled = false;
+        btnUploadAvatar.textContent = currentAccount && currentAccount.avatarUrl ? 'Change photo' : 'Upload photo';
+      }
+    }
+  });
+}
+
+if (btnRemoveAvatar) {
+  btnRemoveAvatar.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!currentAccount || !currentAccount.avatarUrl) return;
+
+    btnRemoveAvatar.disabled = true;
+    try {
+      const res = await fetch('/api/account/avatar', {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${currentAccount.token}`
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Could not remove photo.');
+      }
+
+      currentAccount.avatarUrl = null;
+      persistCurrentAccount(currentAccount);
+      saveRecentAccount(currentAccount);
+      renderProfileAvatars();
+      showToast('Profile photo removed');
+    } catch (err) {
+      showToast(err.message || 'Could not remove photo.');
+    } finally {
+      btnRemoveAvatar.disabled = false;
+    }
   });
 }
