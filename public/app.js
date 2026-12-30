@@ -3246,3 +3246,197 @@ if (btnRemoveAvatar) {
     }
   });
 }
+
+// =========================================================================
+// v5.38: Mobile Gmail-style Hamburger Drawer + Pull-to-Refresh
+// =========================================================================
+(function setupMobileNavigationAndPTR() {
+  const menuBtn = document.getElementById('mobileMenuBtn');
+  const drawer = document.getElementById('mobileNavDrawer');
+  const backdrop = document.getElementById('mobileNavBackdrop');
+  const closeBtn = document.getElementById('mobileDrawerCloseBtn');
+  const dInbox = document.getElementById('mobileDrawerInbox');
+  const dSent = document.getElementById('mobileDrawerSent');
+  const dSettings = document.getElementById('mobileDrawerSettings');
+  const dInboxCount = document.getElementById('mobileDrawerInboxCount');
+  const dSentCount = document.getElementById('mobileDrawerSentCount');
+
+  const tabInboxEl = document.getElementById('tabInbox');
+  const tabSentEl = document.getElementById('tabSent');
+  const unreadBadgeEl = document.getElementById('unreadBadge');
+  const sentBadgeEl = document.getElementById('sentBadge');
+  const settingsBtnEl = document.getElementById('dropdownSettingsBtn');
+  const refreshBtnEl = document.getElementById('manualRefreshBtn');
+
+  function syncDrawerState() {
+    if (dInbox && tabInboxEl) {
+      dInbox.classList.toggle('active', tabInboxEl.classList.contains('active'));
+    }
+    if (dSent && tabSentEl) {
+      dSent.classList.toggle('active', tabSentEl.classList.contains('active'));
+    }
+    if (dInboxCount && unreadBadgeEl) {
+      dInboxCount.textContent = unreadBadgeEl.textContent || '0';
+      dInboxCount.classList.toggle('hidden', unreadBadgeEl.classList.contains('hidden'));
+    }
+    if (dSentCount && sentBadgeEl) {
+      dSentCount.textContent = sentBadgeEl.textContent || '0';
+      dSentCount.classList.toggle('hidden', sentBadgeEl.classList.contains('hidden'));
+    }
+  }
+
+  function openDrawer() {
+    if (!drawer || !backdrop) return;
+    syncDrawerState();
+    drawer.classList.add('open');
+    backdrop.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    backdrop.setAttribute('aria-hidden', 'false');
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeDrawer() {
+    if (!drawer || !backdrop) return;
+    drawer.classList.remove('open');
+    backdrop.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    backdrop.setAttribute('aria-hidden', 'true');
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  if (menuBtn) menuBtn.addEventListener('click', openDrawer);
+  if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+  if (backdrop) backdrop.addEventListener('click', closeDrawer);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && drawer && drawer.classList.contains('open')) {
+      closeDrawer();
+    }
+  });
+
+  if (dInbox) {
+    dInbox.addEventListener('click', () => {
+      closeDrawer();
+      if (document.documentElement.classList.contains('viewing-settings')) {
+        const backBtn = document.getElementById('settingsBackBtn');
+        if (backBtn) backBtn.click();
+      }
+      if (tabInboxEl) tabInboxEl.click();
+      syncDrawerState();
+    });
+  }
+
+  if (dSent) {
+    dSent.addEventListener('click', () => {
+      closeDrawer();
+      if (document.documentElement.classList.contains('viewing-settings')) {
+        const backBtn = document.getElementById('settingsBackBtn');
+        if (backBtn) backBtn.click();
+      }
+      if (tabSentEl) tabSentEl.click();
+      syncDrawerState();
+    });
+  }
+
+  if (dSettings) {
+    dSettings.addEventListener('click', () => {
+      closeDrawer();
+      if (settingsBtnEl) settingsBtnEl.click();
+    });
+  }
+
+  // Keep drawer badges and active folder synced automatically with desktop tabs
+  const observer = new MutationObserver(syncDrawerState);
+  [tabInboxEl, tabSentEl, unreadBadgeEl, sentBadgeEl].forEach((el) => {
+    if (el) observer.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
+  syncDrawerState();
+
+  // Gmail-style Pull-to-Refresh for mobile inbox sidebar
+  const sidebarEl = document.querySelector('.inbox-sidebar.mf-sidebar');
+  const listEl = document.getElementById('messagesContainer');
+  const ptrIndicator = document.getElementById('pullRefreshIndicator');
+  const ptrIcon = document.getElementById('pullRefreshIcon');
+
+  if (sidebarEl && ptrIndicator && refreshBtnEl) {
+    let startY = 0;
+    let pullDist = 0;
+    let pulling = false;
+    let refreshing = false;
+    const THRESHOLD = 58;
+    const MAX_PULL = 92;
+
+    function canPull() {
+      if (window.innerWidth > 768) return false;
+      if (refreshing) return false;
+      if (!document.documentElement.classList.contains('has-session')) return false;
+      if (document.documentElement.classList.contains('viewing-settings')) return false;
+      if (document.body.classList.contains('mobile-viewing-message')) return false;
+      if (drawer && drawer.classList.contains('open')) return false;
+      if (document.querySelector('.modal-overlay:not(.hidden)')) return false;
+      if (listEl && listEl.scrollTop > 1) return false;
+      return true;
+    }
+
+    sidebarEl.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      if (!canPull()) return;
+      startY = e.touches[0].clientY;
+      pullDist = 0;
+      pulling = true;
+      ptrIndicator.classList.add('dragging');
+    }, { passive: true });
+
+    sidebarEl.addEventListener('touchmove', (e) => {
+      if (!pulling || !e.touches || e.touches.length !== 1) return;
+      if (listEl && listEl.scrollTop > 1) {
+        pulling = false;
+        ptrIndicator.classList.remove('dragging');
+        ptrIndicator.style.opacity = '';
+        ptrIndicator.style.transform = '';
+        return;
+      }
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0) {
+        pullDist = 0;
+        ptrIndicator.style.opacity = '0';
+        ptrIndicator.style.transform = 'translateY(-48px)';
+        return;
+      }
+      pullDist = Math.min(MAX_PULL, dy * 0.55);
+      const progress = Math.min(1, pullDist / THRESHOLD);
+      ptrIndicator.style.opacity = String(progress);
+      ptrIndicator.style.transform = `translateY(${Math.round(-36 + pullDist)}px)`;
+      if (ptrIcon) {
+        ptrIcon.style.transform = `rotate(${Math.round(progress * 270)}deg)`;
+      }
+    }, { passive: true });
+
+    function endPull() {
+      if (!pulling) return;
+      pulling = false;
+      ptrIndicator.classList.remove('dragging');
+
+      if (pullDist >= THRESHOLD) {
+        refreshing = true;
+        ptrIndicator.style.opacity = '';
+        ptrIndicator.style.transform = '';
+        if (ptrIcon) ptrIcon.style.transform = '';
+        ptrIndicator.classList.add('refreshing');
+        refreshBtnEl.click();
+        setTimeout(() => {
+          ptrIndicator.classList.remove('refreshing');
+          refreshing = false;
+        }, 780);
+      } else {
+        ptrIndicator.style.opacity = '';
+        ptrIndicator.style.transform = '';
+        if (ptrIcon) ptrIcon.style.transform = '';
+      }
+      pullDist = 0;
+    }
+
+    sidebarEl.addEventListener('touchend', endPull, { passive: true });
+    sidebarEl.addEventListener('touchcancel', endPull, { passive: true });
+  }
+})();

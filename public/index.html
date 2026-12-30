@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Coveset | Free Private Cloud Email &amp; @coveset.com Inbox</title>
   <meta name="description" content="Coveset is a fast, private cloud email service on @coveset.com. Create a password-protected webmail inbox with real-time sync, OTP recovery, sender blocking, and 60-day auto-retention.">
   <meta name="keywords" content="Coveset, cloud email, private email service, free webmail, @coveset.com, email inbox, secure mailbox, custom domain email">
@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.36">
+  <link rel="stylesheet" href="/style.css?v=5.38">
   <script>
     (function() {
       try {
@@ -182,6 +182,13 @@
     <!-- NAVBAR (COVESET WORKSPACE) -->
     <header class="navbar mf-top-nav">
       <div class="nav-brand">
+        <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Open folders menu" aria-controls="mobileNavDrawer" aria-expanded="false">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
         <a class="mf-nav-brand" id="navBrandLink" href="/" aria-label="Coveset home">
           <img src="/logo-light.png?v=5.35" alt="Coveset" width="30" height="30" decoding="async" class="coveset-logo coveset-logo-light coveset-logo-nav" />
           <img src="/logo-dark.png?v=5.35" alt="Coveset" width="30" height="30" decoding="async" class="coveset-logo coveset-logo-dark coveset-logo-nav" />
@@ -563,6 +570,17 @@
           <div class="mf-list-title">
             <span id="mfFolderTitle">Inbox</span>
             <span id="mfFolderCount">0</span>
+          </div>
+
+          <!-- Gmail-style Mobile Pull-to-Refresh Indicator -->
+          <div id="pullRefreshIndicator" class="pull-refresh-indicator" aria-hidden="true">
+            <div class="pull-refresh-bubble">
+              <svg id="pullRefreshIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 4v6h-6"></path>
+                <path d="M1 20v-6h6"></path>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+            </div>
           </div>
 
           <!-- Message List -->
@@ -1336,6 +1354,51 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="/app.js?v=5.36"></script>
+  <!-- Mobile Navigation Drawer (Gmail-style slide-out menu for Inbox & Sent) -->
+  <div id="mobileNavBackdrop" class="mobile-nav-backdrop" aria-hidden="true"></div>
+  <aside id="mobileNavDrawer" class="mobile-nav-drawer" aria-label="Mail folders" aria-hidden="true">
+    <div class="mobile-drawer-head">
+      <div class="mobile-drawer-brand">
+        <img src="/logo-light.png?v=5.35" alt="Coveset" width="28" height="28" decoding="async" class="coveset-logo coveset-logo-light" />
+        <img src="/logo-dark.png?v=5.35" alt="Coveset" width="28" height="28" decoding="async" class="coveset-logo coveset-logo-dark" />
+        <span>Coveset</span>
+      </div>
+      <button type="button" id="mobileDrawerCloseBtn" class="mobile-drawer-close" aria-label="Close menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <nav class="mobile-drawer-nav" aria-label="Folders">
+      <button type="button" id="mobileDrawerInbox" class="mobile-drawer-item active">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 13l3-8h12l3 8v6H3zM3 13h5l2 3h4l2-3h5"></path>
+        </svg>
+        <span class="mobile-drawer-label">Inbox</span>
+        <span id="mobileDrawerInboxCount" class="mobile-drawer-badge">0</span>
+      </button>
+      <button type="button" id="mobileDrawerSent" class="mobile-drawer-item">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 11l18-8-7 18-3-7-8-3zM11 14L21 3"></path>
+        </svg>
+        <span class="mobile-drawer-label">Sent</span>
+        <span id="mobileDrawerSentCount" class="mobile-drawer-badge hidden">0</span>
+      </button>
+    </nav>
+
+    <div class="mobile-drawer-foot">
+      <button type="button" id="mobileDrawerSettings" class="mobile-drawer-item">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span class="mobile-drawer-label">Settings</span>
+      </button>
+    </div>
+  </aside>
+
+  <script src="/app.js?v=5.38"></script>
 </body>
 </html>
