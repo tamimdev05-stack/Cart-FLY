@@ -2734,12 +2734,12 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Notification Sound & Browser Desktop Alert
+// Notification Sound & Browser Desktop Alert (enabled by default unless user explicitly turns off)
 function isNotifSoundEnabled() {
-  try { return localStorage.getItem('mailflux_notif_sound') === '1'; } catch (e) { return false; }
+  try { return localStorage.getItem('mailflux_notif_sound') !== '0'; } catch (e) { return true; }
 }
 function isBrowserNotifEnabled() {
-  try { return localStorage.getItem('mailflux_browser_notif') === '1'; } catch (e) { return false; }
+  try { return localStorage.getItem('mailflux_browser_notif') !== '0'; } catch (e) { return true; }
 }
 
 function syncNotifTogglesUI() {
