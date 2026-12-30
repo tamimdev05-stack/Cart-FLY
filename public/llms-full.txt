@@ -1,0 +1,50 @@
+# Coveset: Complete Product Overview
+
+> Coveset (https://coveset.com/) is a minimalist, fast, private cloud email service that lets users create password-protected @coveset.com mailboxes directly in the browser.
+
+## What Coveset Does
+Coveset provides personal and workspace cloud email without ads, cluttered promotional tabs, or bloated menus. Users pick a unique username on `@coveset.com`, protect it with a confirmed password, and immediately gain access to a clean Light or Dark monochrome inbox.
+
+## Features
+- **Custom @coveset.com Address:** Unique usernames with duplicate signup protection and reserved administrative handles (such as `admin`, `support`, `security`, `info`, and `abuse`).
+- **Real-Time Inbox & Outbound Sending:** Receive emails fast and send replies or new messages with SPF, DKIM, and strict DMARC authentication.
+- **Password Protection & OTP Recovery:** Passwords are stored as salted cryptographic hashes. Users can link any personal recovery email in Security settings to reset forgotten passwords via a 6-digit OTP code.
+- **Rolling 60-Day Retention:** Automated daily cleanup removes only individual messages older than 60 days while newer messages remain completely untouched.
+- **Sender & Domain Blocklist:** Block specific senders (`spam@example.com`) or entire domains (`@example.com`) before messages enter the inbox.
+- **Notifications & Sound:** Optional subtle chime sound and browser desktop alerts for incoming emails.
+- **Multi-Account Switching:** Save up to 3 mailboxes per browser and switch quickly between them.
+- **Custom Profile & Themes:** Set a display name, upload or remove a profile photo, and toggle between Light and Dark themes.
+- **Clean Per-Mailbox URLs:** Private workspace routes use a unique 10-character mailbox ID (`/u/<id>/inbox`, `/u/<id>/sent`, `/u/<id>/settings`).
+- **Permanent Account Deletion:** Users can delete their account and all stored messages permanently from Settings after confirming their password.
+
+## Frequently Asked Questions
+
+### What is Coveset?
+Coveset is a fast, minimalist cloud email service where you can create a password-protected `@coveset.com` mailbox to send and receive emails directly from your browser.
+
+### Is Coveset free to use?
+Yes. Creating an `@coveset.com` mailbox, sending and receiving emails, using the sender blocklist, and switching between up to 3 saved accounts are free.
+
+### How long are emails stored in Coveset?
+Coveset uses a rolling 60-day retention policy. Each day, only individual messages older than 60 days are automatically removed while newer emails remain untouched.
+
+### Can I recover my Coveset account if I forget my password?
+Yes. Link any personal recovery email address in Security settings to reset your password using a 6-digit verification code.
+
+### Can I still log in with my older mailflux.online or freelancingaid.online address?
+Yes. Existing mailboxes on `mailflux.online` and `freelancingaid.online` continue to work. Simply enter your full email address when signing in. Older web URLs redirect with HTTP 301 to `https://coveset.com/`.
+
+## Links & Legal
+- Home: https://coveset.com/
+- Features: https://coveset.com/features
+- About: https://coveset.com/about
+- Privacy Policy: https://coveset.com/privacy
+- Terms of Service: https://coveset.com/terms
+- Sitemap: https://coveset.com/sitemap.xml
+- Short AI summary: https://coveset.com/llms.txt
+
+## Contact
+- General Support: support@coveset.com
+- Security: security@coveset.com
+- Abuse Reports: abuse@coveset.com
+- General Inquiries: info@coveset.com

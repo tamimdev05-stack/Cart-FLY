@@ -1,0 +1,29 @@
+# Coveset
+
+> Coveset is a fast, private cloud email service on @coveset.com. Create a password-protected webmail mailbox in seconds with real-time inbox sync, OTP password recovery, sender blocking, and automatic 60-day rolling message retention.
+
+## Key Facts
+- Domain: https://coveset.com/
+- Service type: Free webmail and cloud email workspace
+- Primary email domain: @coveset.com
+- Legacy domains supported for login: @mailflux.online, @freelancingaid.online
+- Authentication: SPF, DKIM, and strict DMARC (p=reject)
+- Retention policy: Rolling 60-day auto-cleanup (each day, only messages older than 60 days are removed)
+- Pricing: Free (no ads inside the inbox)
+- Multi-account limit: Up to 3 saved mailboxes per browser with instant switching
+
+## Core Pages
+- [Home & Sign In](https://coveset.com/): Access your Coveset mailbox, read the overview, and browse FAQs.
+- [Features](https://coveset.com/features): Full list of email features, security controls, and workspace options.
+- [About](https://coveset.com/about): Mission, reliability standards, domain continuity, and official contact emails.
+- [Privacy Policy](https://coveset.com/privacy): Data collection, hashed password storage, 60-day retention, and account deletion details.
+- [Terms of Service](https://coveset.com/terms): Acceptable use, anti-spam policy, reserved usernames, and rate limits.
+
+## Contact
+- General Support: support@coveset.com
+- Security: security@coveset.com
+- Abuse Reports: abuse@coveset.com
+- General Inquiries: info@coveset.com
+
+## Extended Documentation
+- [Full overview for AI systems](https://coveset.com/llms-full.txt)

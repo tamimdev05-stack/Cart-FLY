@@ -3,26 +3,34 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Coveset — Fast & Secure Cloud Inboxes</title>
-  <meta name="description" content="Coveset provides fast, private cloud email mailboxes on official custom domains with password protection, 60-day auto-retention, and instant real-time message sync.">
+  <title>Coveset | Free Private Cloud Email &amp; @coveset.com Inbox</title>
+  <meta name="description" content="Coveset is a fast, private cloud email service on @coveset.com. Create a password-protected webmail inbox with real-time sync, OTP recovery, sender blocking, and 60-day auto-retention.">
+  <meta name="keywords" content="Coveset, cloud email, private email service, free webmail, @coveset.com, email inbox, secure mailbox, custom domain email">
   <meta name="robots" content="index, follow">
-  <meta name="theme-color" content="#101010">
+  <meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://coveset.com/">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="/llms.txt">
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://coveset.com/">
   <meta property="og:site_name" content="Coveset">
-  <meta property="og:title" content="Coveset — Fast & Secure Cloud Inboxes">
-  <meta property="og:description" content="Fast, private cloud email mailboxes on official custom domains with password protection, 60-day auto-retention, and instant message sync.">
-  <meta property="og:image" content="https://coveset.com/logo.png">
+  <meta property="og:title" content="Coveset | Free Private Cloud Email &amp; @coveset.com Inbox">
+  <meta property="og:description" content="Create a fast, password-protected @coveset.com cloud email mailbox with real-time inbox sync, sender blocking, and 60-day auto-retention.">
+  <meta property="og:image" content="https://coveset.com/og-image.png?v=5.36">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Coveset: Fast, private cloud email on @coveset.com">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:url" content="https://coveset.com/">
-  <meta name="twitter:title" content="Coveset — Fast & Secure Cloud Inboxes">
-  <meta name="twitter:description" content="Fast, private cloud email mailboxes on official custom domains with password protection and real-time sync.">
-  <meta name="twitter:image" content="https://coveset.com/logo.png">
+  <meta name="twitter:title" content="Coveset | Free Private Cloud Email &amp; @coveset.com Inbox">
+  <meta name="twitter:description" content="Fast, private cloud email on @coveset.com with real-time sync, password protection, and 60-day auto-retention.">
+  <meta name="twitter:image" content="https://coveset.com/og-image.png?v=5.36">
 
   <!-- Multi-Resolution Favicon Ecosystem (Coveset Day Logo) -->
   <link rel="shortcut icon" href="/favicon.ico?v=5.35">
@@ -39,25 +47,109 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "Coveset",
-    "url": "https://coveset.com/",
-    "applicationCategory": "CommunicationApplication",
-    "operatingSystem": "All",
-    "description": "Coveset provides fast, private cloud email mailboxes on official custom domains with password protection, 60-day auto-retention, and instant real-time message sync.",
-    "logo": "https://coveset.com/logo.png",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    }
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://coveset.com/#organization",
+        "name": "Coveset",
+        "url": "https://coveset.com/",
+        "logo": "https://coveset.com/logo.png?v=5.35",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "email": "support@coveset.com",
+          "contactType": "customer support"
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://coveset.com/#website",
+        "url": "https://coveset.com/",
+        "name": "Coveset",
+        "description": "Fast, private cloud email service on @coveset.com.",
+        "publisher": { "@id": "https://coveset.com/#organization" }
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://coveset.com/#app",
+        "name": "Coveset",
+        "url": "https://coveset.com/",
+        "applicationCategory": "CommunicationApplication",
+        "applicationSubCategory": "Email Client & Webmail Service",
+        "operatingSystem": "All",
+        "browserRequirements": "Requires JavaScript and a modern web browser.",
+        "description": "Coveset is a fast, private cloud email service providing password-protected @coveset.com mailboxes with real-time inbox sync, OTP password recovery, sender blocking, and automatic 60-day message retention.",
+        "image": "https://coveset.com/og-image.png?v=5.36",
+        "logo": "https://coveset.com/logo.png?v=5.35",
+        "featureList": [
+          "Free @coveset.com cloud email address",
+          "Real-time inbox and outbound email sending",
+          "Password protection with OTP recovery email",
+          "Automatic 60-day rolling message retention",
+          "Sender and domain blocklist",
+          "Up to 3 saved mailboxes with instant switching",
+          "Light and dark monochrome workspace"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "provider": { "@id": "https://coveset.com/#organization" }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://coveset.com/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Coveset?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Coveset is a fast, minimalist cloud email service where you can create a password-protected @coveset.com mailbox to send and receive emails directly from your browser."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Coveset free to use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Creating an @coveset.com mailbox, sending and receiving emails, using the sender blocklist, and switching between up to 3 saved accounts are free."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How long are emails stored in Coveset?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Coveset uses a rolling 60-day retention policy. Each day, only individual messages older than 60 days are automatically removed while newer emails remain untouched."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I recover my Coveset account if I forget my password?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. You can link any personal recovery email address in Security settings to reset your password using a 6-digit verification code."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I still log in with my older mailflux.online or freelancingaid.online address?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Existing mailboxes on mailflux.online and freelancingaid.online continue to work. Simply enter your full email address when signing in."
+            }
+          }
+        ]
+      }
+    ]
   }
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.35">
+  <link rel="stylesheet" href="/style.css?v=5.36">
   <script>
     (function() {
       try {
@@ -91,8 +183,8 @@
     <header class="navbar mf-top-nav">
       <div class="nav-brand">
         <a class="mf-nav-brand" id="navBrandLink" href="/" aria-label="Coveset home">
-          <img src="/logo-light.png?v=5.35" alt="Coveset" class="coveset-logo coveset-logo-light coveset-logo-nav" />
-          <img src="/logo-dark.png?v=5.35" alt="Coveset" class="coveset-logo coveset-logo-dark coveset-logo-nav" />
+          <img src="/logo-light.png?v=5.35" alt="Coveset" width="30" height="30" decoding="async" class="coveset-logo coveset-logo-light coveset-logo-nav" />
+          <img src="/logo-dark.png?v=5.35" alt="Coveset" width="30" height="30" decoding="async" class="coveset-logo coveset-logo-dark coveset-logo-nav" />
           <span class="mf-brand-name">Coveset</span>
           <span class="mf-brand-caption">Workspace</span>
         </a>
@@ -212,7 +304,8 @@
       
       <!-- MANDATORY AUTH VIEW (MAILFLUX WORKSPACE MINIMAL DESIGN) -->
       <section id="mandatoryAuthView" class="mf-auth-view">
-        <div class="mf-canvas-art" aria-hidden="true">
+        <div class="mf-hero-fold">
+          <div class="mf-canvas-art" aria-hidden="true">
           <svg class="mf-art-left" viewBox="0 0 440 620" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" stroke-width="1">
             <defs><path id="mfCurve" d="M-130 35 C120 10 390 65 300 205 S60 345 190 465 S335 550 210 680"/></defs>
             <use href="#mfCurve" transform="translate(-165 0)"/><use href="#mfCurve" transform="translate(-153 0)"/><use href="#mfCurve" transform="translate(-141 0)"/><use href="#mfCurve" transform="translate(-129 0)"/><use href="#mfCurve" transform="translate(-117 0)"/><use href="#mfCurve" transform="translate(-105 0)"/><use href="#mfCurve" transform="translate(-93 0)"/><use href="#mfCurve" transform="translate(-81 0)"/><use href="#mfCurve" transform="translate(-69 0)"/><use href="#mfCurve" transform="translate(-57 0)"/><use href="#mfCurve" transform="translate(-45 0)"/><use href="#mfCurve" transform="translate(-33 0)"/><use href="#mfCurve" transform="translate(-21 0)"/><use href="#mfCurve" transform="translate(-9 0)"/><use href="#mfCurve" transform="translate(3 0)"/><use href="#mfCurve" transform="translate(15 0)"/><use href="#mfCurve" transform="translate(27 0)"/><use href="#mfCurve" transform="translate(39 0)"/><use href="#mfCurve" transform="translate(51 0)"/><use href="#mfCurve" transform="translate(63 0)"/><use href="#mfCurve" transform="translate(75 0)"/><use href="#mfCurve" transform="translate(87 0)"/>
@@ -224,8 +317,8 @@
 
         <header class="mf-header">
           <a href="/" class="mf-brand" aria-label="Coveset home">
-            <img src="/logo-light.png?v=5.35" alt="Coveset" class="coveset-logo coveset-logo-light coveset-logo-auth" />
-            <img src="/logo-dark.png?v=5.35" alt="Coveset" class="coveset-logo coveset-logo-dark coveset-logo-auth" />
+            <img src="/logo-light.png?v=5.35" alt="Coveset" width="38" height="38" decoding="async" class="coveset-logo coveset-logo-light coveset-logo-auth" />
+            <img src="/logo-dark.png?v=5.35" alt="Coveset" width="38" height="38" decoding="async" class="coveset-logo coveset-logo-dark coveset-logo-auth" />
             <span class="mf-brand-name">Coveset</span>
             <span class="mf-brand-caption">Workspace</span>
           </a>
@@ -241,8 +334,8 @@
 
         <div class="mf-main">
           <div class="mf-form-area" aria-labelledby="mfHeading">
-            <div class="mf-kicker">ACCOUNT ACCESS</div>
-            <h1 id="mfHeading">Welcome back</h1>
+            <div class="mf-kicker">PRIVATE CLOUD EMAIL</div>
+            <h2 id="mfHeading">Welcome back</h2>
             <p class="mf-intro" id="mfIntro">Log in to your Coveset account.</p>
 
             <form id="mfAccountForm" novalidate>
@@ -287,7 +380,7 @@
               </div>
 
               <div class="mf-options" id="mfSignupOptions" hidden>
-                <label class="mf-check"><input id="mfAgree" type="checkbox"> I agree to the terms of use</label>
+                <label class="mf-check"><input id="mfAgree" type="checkbox"> <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></span></label>
               </div>
 
               <button class="mf-primary" id="mfSubmitBtn" type="submit">
@@ -307,11 +400,125 @@
             <p class="mf-notice" id="mfNotice" role="status" aria-live="polite" hidden></p>
           </div>
         </div>
+        </div>
+
+        <section class="mf-seo-band" aria-labelledby="seoHeroTitle">
+          <div class="mf-seo-inner">
+            <div class="mf-seo-hero">
+              <div class="mf-kicker">COVESET MAIL SERVICE</div>
+              <h1 id="seoHeroTitle">Fast, private cloud email on @coveset.com</h1>
+              <p class="mf-seo-lead">Create a password-protected webmail mailbox in seconds. Send and receive real-time emails in a calm, distraction-free workspace with automatic 60-day retention and built-in sender blocking.</p>
+              <div class="mf-seo-cta-row">
+                <button type="button" class="mf-seo-cta-primary" id="mfSeoCreateBtn">Create free mailbox</button>
+                <a href="/features" class="mf-seo-cta-secondary">Explore all features</a>
+              </div>
+            </div>
+
+            <div class="mf-seo-grid" aria-label="Core email features">
+              <article class="mf-seo-card">
+                <h2>Custom @coveset.com Address</h2>
+                <p>Claim a clean, memorable email username with no ads, bloat, or unnecessary tracking inside your inbox.</p>
+              </article>
+              <article class="mf-seo-card">
+                <h2>Real-Time Inbox &amp; Sending</h2>
+                <p>Receive incoming messages instantly and reply or compose directly from your browser with authenticated delivery.</p>
+              </article>
+              <article class="mf-seo-card">
+                <h2>Password &amp; OTP Recovery</h2>
+                <p>Every mailbox is protected by a hashed password with optional 6-digit OTP recovery sent to your personal email.</p>
+              </article>
+              <article class="mf-seo-card">
+                <h2>60-Day Auto-Retention</h2>
+                <p>Rolling daily cleanup keeps your mailbox lean. Only messages older than 60 days are removed automatically.</p>
+              </article>
+              <article class="mf-seo-card">
+                <h2>Sender &amp; Domain Blocklist</h2>
+                <p>Block unwanted senders or entire domains before they reach your inbox, with desktop alerts and sound options.</p>
+              </article>
+              <article class="mf-seo-card">
+                <h2>Light &amp; Dark Workspace</h2>
+                <p>Minimal monochrome interface designed for reading focus, with profile photos and instant switching for up to 3 accounts.</p>
+              </article>
+            </div>
+
+            <div class="mf-seo-steps">
+              <div class="mf-kicker">HOW IT WORKS</div>
+              <div class="mf-seo-steps-grid">
+                <div class="mf-seo-step">
+                  <span class="mf-seo-step-num">01</span>
+                  <h3>Choose your username</h3>
+                  <p>Pick an available handle for your new <strong>@coveset.com</strong> email address.</p>
+                </div>
+                <div class="mf-seo-step">
+                  <span class="mf-seo-step-num">02</span>
+                  <h3>Set a password</h3>
+                  <p>Confirm a strong password and optionally add a recovery email for peace of mind.</p>
+                </div>
+                <div class="mf-seo-step">
+                  <span class="mf-seo-step-num">03</span>
+                  <h3>Start emailing</h3>
+                  <p>Open your workspace immediately to send, receive, and organize messages from any device.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="mf-seo-faq">
+              <div class="mf-kicker">FREQUENTLY ASKED QUESTIONS</div>
+              <div class="mf-seo-faq-list">
+                <details>
+                  <summary>What is Coveset?</summary>
+                  <p>Coveset is a fast, minimalist cloud email service where you can create a password-protected <strong>@coveset.com</strong> mailbox to send and receive emails directly from your browser.</p>
+                </details>
+                <details>
+                  <summary>Is Coveset free to use?</summary>
+                  <p>Yes. Creating an <strong>@coveset.com</strong> mailbox, sending and receiving emails, using the sender blocklist, and switching between up to 3 saved accounts are free.</p>
+                </details>
+                <details>
+                  <summary>How long are emails stored in Coveset?</summary>
+                  <p>Coveset uses a rolling 60-day retention policy. Each day, only individual messages older than 60 days are automatically removed while newer emails remain untouched.</p>
+                </details>
+                <details>
+                  <summary>Can I recover my Coveset account if I forget my password?</summary>
+                  <p>Yes. You can link any personal recovery email address in Security settings to reset your password using a 6-digit verification code.</p>
+                </details>
+                <details>
+                  <summary>Can I still log in with my older mailflux.online or freelancingaid.online address?</summary>
+                  <p>Yes. Existing mailboxes on <strong>mailflux.online</strong> and <strong>freelancingaid.online</strong> continue to work. Simply enter your full email address when signing in.</p>
+                </details>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <footer class="mf-footer">
-          <span>© Coveset</span>
+          <span>© 2026 Coveset</span>
+          <nav class="mf-footer-links" aria-label="Footer navigation">
+            <a href="/features">Features</a>
+            <a href="/about">About</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
+            <a href="mailto:support@coveset.com">Contact</a>
+          </nav>
           <span class="mf-footer-detail">coveset.com</span>
         </footer>
+        <script>
+          (function() {
+            var btn = document.getElementById('mfSeoCreateBtn');
+            if (!btn) return;
+            btn.addEventListener('click', function() {
+              var switchBtn = document.getElementById('mfSwitchBtn');
+              var nameField = document.getElementById('mfNameField');
+              if (nameField && nameField.hidden && switchBtn) {
+                switchBtn.click();
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              setTimeout(function() {
+                var target = document.getElementById('mfName') || document.getElementById('mfEmail');
+                if (target) target.focus({ preventScroll: true });
+              }, 260);
+            });
+          })();
+        </script>
       </section>
 
       <!-- ACTIVE INBOX WORKSPACE (MAILFLUX WORKSPACE MINIMAL DESIGN) -->
@@ -406,7 +613,7 @@
                     </svg>
                     <span>Back</span>
                   </button>
-                  <h1 id="readerSubject">Subject</h1>
+                  <h2 id="readerSubject">Subject</h2>
                 </div>
                 <div class="reader-action-bar">
                   <button type="button" id="btnReplyMessage" class="btn-reader-action" title="Reply to sender">
@@ -516,7 +723,7 @@
             <!-- TAB 1: GENERAL -->
             <div class="settings-tab-panel active" id="settingsPanelGeneral">
               <header class="settings-panel-header">
-                <h1>General</h1>
+                <h2>General</h2>
                 <p id="settingsEmailSubtitle">Manage your profile, theme, and notification preferences.</p>
               </header>
 
@@ -600,7 +807,7 @@
             <!-- TAB 2: SECURITY -->
             <div class="settings-tab-panel" id="settingsPanelSecurity">
               <header class="settings-panel-header">
-                <h1>Security</h1>
+                <h2>Security</h2>
                 <p>Manage recovery options and keep your mailbox password secure.</p>
               </header>
 
@@ -678,7 +885,7 @@
             <!-- TAB 3: BLOCKED SENDERS -->
             <div class="settings-tab-panel" id="settingsPanelBlocklist">
               <header class="settings-panel-header">
-                <h1>Blocked Senders</h1>
+                <h2>Blocked Senders</h2>
                 <p>Emails from blocked addresses or domains are rejected automatically before entering your inbox.</p>
               </header>
 
@@ -701,7 +908,7 @@
             <!-- TAB 4: ACCOUNT & DANGER ZONE -->
             <div class="settings-tab-panel" id="settingsPanelAccount">
               <header class="settings-panel-header">
-                <h1>Account</h1>
+                <h2>Account</h2>
                 <p>Manage your active session or permanently delete this mailbox.</p>
               </header>
 
@@ -1129,6 +1336,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="/app.js?v=5.35"></script>
+  <script src="/app.js?v=5.36"></script>
 </body>
 </html>

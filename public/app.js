@@ -944,7 +944,7 @@ function renderActiveSession() {
     if (inboxWorkspace) inboxWorkspace.classList.remove('hidden');
     if (navSearchContainer) navSearchContainer.classList.remove('hidden');
   }
-  document.title = `${shortHandle} — Coveset Workspace`;
+  document.title = `${shortHandle} | Coveset Workspace`;
 
   renderRecentAccounts();
 
@@ -1207,7 +1207,7 @@ function setupLandingUserAuth() {
     }
 
     updateEmailSuffixVisibility();
-    document.title = isSignup ? 'Coveset — Create account' : 'Coveset — Log in';
+    document.title = isSignup ? 'Coveset | Create account' : 'Coveset | Log in';
   }
 
   window.showLandingTab = function(tab) {
@@ -2647,7 +2647,7 @@ function openSettingsPage(tab = 'general', updateUrl = true) {
   if (navSearchContainer) navSearchContainer.classList.add('hidden');
   settingsView.classList.remove('hidden');
 
-  if (settingsEmailSubtitle) settingsEmailSubtitle.textContent = `${currentAccount.address} — manage your preferences.`;
+  if (settingsEmailSubtitle) settingsEmailSubtitle.textContent = `${currentAccount.address} · manage your preferences.`;
   if (settingsFullNameInput) settingsFullNameInput.value = currentAccount.fullName || '';
   if (cpOldPassword) cpOldPassword.value = '';
   if (cpNewPassword) cpNewPassword.value = '';
@@ -2669,7 +2669,7 @@ function openSettingsPage(tab = 'general', updateUrl = true) {
   renderProfileAvatars();
   switchSettingsTab(tab);
   if (updateUrl) updateWorkspaceUrl('settings', null);
-  document.title = `Settings — Coveset Workspace`;
+  document.title = `Settings | Coveset Workspace`;
 }
 
 function closeSettingsPage() {
@@ -2681,7 +2681,7 @@ function closeSettingsPage() {
     if (navSearchContainer) navSearchContainer.classList.remove('hidden');
     updateWorkspaceUrl(currentFolder, activeMessageId);
     const shortHandle = getShortName(currentAccount.address);
-    document.title = `${shortHandle} — Coveset Workspace`;
+    document.title = `${shortHandle} | Coveset Workspace`;
   }
 }
 

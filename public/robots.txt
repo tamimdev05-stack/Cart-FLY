@@ -1,8 +1,99 @@
-# Robots.txt for Coveset
+# Robots.txt for Coveset (https://coveset.com)
+# Search engines and AI crawlers are welcome on all public pages.
+# Machine-readable overview: https://coveset.com/llms.txt
+
 User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /.netlify/
+Disallow: /u/
+
+# Search Engine Crawlers
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: Applebot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+# AI Search & Assistant Crawlers
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: Claude-Web
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: Meta-ExternalAgent
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: Amazonbot
+Allow: /
+Disallow: /api/
+Disallow: /u/
+
+User-agent: CCBot
+Allow: /
+Disallow: /api/
+Disallow: /u/
 
 # Sitemap location
 Sitemap: https://coveset.com/sitemap.xml

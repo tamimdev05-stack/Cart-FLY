@@ -73,6 +73,13 @@ async function forwardToBackend(req, res) {
 app.use('/api', forwardToBackend);
 app.use('/.netlify/functions/api', forwardToBackend);
 
+// Clean URLs for standalone public SEO pages
+['features', 'about', 'privacy', 'terms'].forEach((page) => {
+  app.get([`/${page}`, `/${page}/`], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', `${page}.html`));
+  });
+});
+
 // Fallback to index.html for SPA client routing
 app.use((req, res, next) => {
   if (req.path.startsWith('/api') || req.path.startsWith('/.netlify/functions')) {
