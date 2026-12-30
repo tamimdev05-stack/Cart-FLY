@@ -998,6 +998,8 @@ function renderLoggedOutView() {
   if (composeModal) composeModal.classList.add('hidden');
   if (recoveryModal) recoveryModal.classList.add('hidden');
   if (setRecoveryModal) setRecoveryModal.classList.add('hidden');
+  const settingsModalEl = document.getElementById('settingsModal');
+  if (settingsModalEl) settingsModalEl.classList.add('hidden');
 
   if (profileContainer) profileContainer.classList.add('hidden');
   if (loggedOutButtons) loggedOutButtons.classList.remove('hidden');
@@ -2550,6 +2552,196 @@ if (btnMobileBackToList) {
     allCards.forEach(c => c.classList.remove('active'));
     if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
     if (readerPane) readerPane.classList.add('hidden');
+  });
+}
+
+// ==========================================================================
+// ACCOUNT SETTINGS MODAL (Display Name, Recovery, Change Password, Sign Out)
+// ==========================================================================
+const dropdownSettingsBtn = document.getElementById('dropdownSettingsBtn');
+const settingsModal = document.getElementById('settingsModal');
+const settingsCloseBtn = document.getElementById('settingsCloseBtn');
+const settingsEmailSubtitle = document.getElementById('settingsEmailSubtitle');
+const settingsFullNameInput = document.getElementById('settingsFullNameInput');
+const btnSaveDisplayName = document.getElementById('btnSaveDisplayName');
+const changePasswordForm = document.getElementById('changePasswordForm');
+const cpOldPassword = document.getElementById('cpOldPassword');
+const cpNewPassword = document.getElementById('cpNewPassword');
+const cpConfirmPassword = document.getElementById('cpConfirmPassword');
+const cpErrorNotice = document.getElementById('cpErrorNotice');
+const btnChangePasswordSubmit = document.getElementById('btnChangePasswordSubmit');
+const settingsThemeToggle = document.getElementById('settingsThemeToggle');
+
+function openSettingsModal() {
+  if (!settingsModal || !currentAccount) return;
+  if (settingsEmailSubtitle) settingsEmailSubtitle.textContent = currentAccount.address;
+  if (settingsFullNameInput) settingsFullNameInput.value = currentAccount.fullName || '';
+  if (cpOldPassword) cpOldPassword.value = '';
+  if (cpNewPassword) cpNewPassword.value = '';
+  if (cpConfirmPassword) cpConfirmPassword.value = '';
+  if (cpErrorNotice) {
+    cpErrorNotice.classList.add('hidden');
+    cpErrorNotice.classList.remove('is-success');
+    cpErrorNotice.textContent = '';
+  }
+  document.querySelectorAll('.cp-eye').forEach(btn => {
+    const target = document.getElementById(btn.dataset.target);
+    if (target) target.type = 'password';
+  });
+  settingsModal.classList.remove('hidden');
+}
+
+function closeSettingsModal() {
+  if (settingsModal) settingsModal.classList.add('hidden');
+}
+
+if (dropdownSettingsBtn) {
+  dropdownSettingsBtn.addEventListener('click', () => {
+    toggleProfileDropdown(false);
+    openSettingsModal();
+  });
+}
+
+if (settingsCloseBtn) settingsCloseBtn.addEventListener('click', closeSettingsModal);
+if (settingsModal) {
+  settingsModal.addEventListener('click', (e) => {
+    if (e.target === settingsModal) closeSettingsModal();
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && settingsModal && !settingsModal.classList.contains('hidden')) {
+    closeSettingsModal();
+  }
+});
+
+// Password visibility toggles inside Change Password form
+document.querySelectorAll('.cp-eye').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = document.getElementById(btn.dataset.target);
+    if (!target) return;
+    const isP = target.type === 'password';
+    target.type = isP ? 'text' : 'password';
+    btn.innerHTML = isP
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6C3.6 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.4 4.5-1M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>'
+      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  });
+});
+
+// Save Display Name
+if (btnSaveDisplayName) {
+  btnSaveDisplayName.addEventListener('click', async () => {
+    if (!currentAccount) return;
+    const fullName = settingsFullNameInput ? settingsFullNameInput.value.trim() : '';
+    btnSaveDisplayName.disabled = true;
+    btnSaveDisplayName.textContent = 'Saving...';
+    try {
+      const res = await fetch('/api/account/profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentAccount.token}`
+        },
+        body: JSON.stringify({ fullName })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not update name.');
+
+      currentAccount.fullName = data.fullName || null;
+      persistCurrentAccount(currentAccount);
+      const shortHandle = getShortName(currentAccount.address);
+      if (navUsername) {
+        navUsername.textContent = currentAccount.fullName
+          ? currentAccount.fullName.split(/\s+/)[0]
+          : shortHandle;
+      }
+      renderProfileAvatars();
+      showToast('Display name updated');
+    } catch (err) {
+      showToast(err.message || 'Could not update name.');
+    } finally {
+      btnSaveDisplayName.disabled = false;
+      btnSaveDisplayName.textContent = 'Save';
+    }
+  });
+}
+
+// Change Password Form
+if (changePasswordForm) {
+  changePasswordForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentAccount) return;
+
+    const oldPassword = cpOldPassword ? cpOldPassword.value.trim() : '';
+    const newPassword = cpNewPassword ? cpNewPassword.value.trim() : '';
+    const confirmPassword = cpConfirmPassword ? cpConfirmPassword.value.trim() : '';
+
+    const showCpNotice = (msg, ok = false) => {
+      if (!cpErrorNotice) return showToast(msg);
+      cpErrorNotice.textContent = msg;
+      cpErrorNotice.classList.toggle('is-success', ok);
+      cpErrorNotice.classList.remove('hidden');
+    };
+
+    if (!oldPassword || !newPassword || !confirmPassword) {
+      return showCpNotice('Please fill in all three password fields.');
+    }
+    if (newPassword.length < 6) {
+      return showCpNotice('New password must be at least 6 characters long.');
+    }
+    if (newPassword !== confirmPassword) {
+      return showCpNotice('New password and confirm password do not match.');
+    }
+    if (oldPassword === newPassword) {
+      return showCpNotice('New password must be different from your current password.');
+    }
+
+    if (btnChangePasswordSubmit) {
+      btnChangePasswordSubmit.disabled = true;
+      btnChangePasswordSubmit.innerHTML = '<span>Updating...</span>';
+    }
+
+    try {
+      const res = await fetch('/api/account/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentAccount.token}`
+        },
+        body: JSON.stringify({ oldPassword, newPassword, confirmPassword })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Could not update password.');
+      }
+
+      currentAccount.password = data.password || newPassword;
+      if (data.token) currentAccount.token = data.token;
+      persistCurrentAccount(currentAccount);
+      saveRecentAccount(currentAccount);
+
+      changePasswordForm.reset();
+      showCpNotice('Password updated successfully!', true);
+      showToast('Password updated successfully');
+    } catch (err) {
+      showCpNotice(err.message || 'Could not update password.');
+    } finally {
+      if (btnChangePasswordSubmit) {
+        btnChangePasswordSubmit.disabled = false;
+        btnChangePasswordSubmit.innerHTML = '<span>Update Password</span>';
+      }
+    }
+  });
+}
+
+// Theme toggle inside Settings
+if (settingsThemeToggle) {
+  settingsThemeToggle.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    if (window.setMailfluxTheme) window.setMailfluxTheme(next);
+    else {
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('mailflux-theme', next); } catch (e) {}
+    }
   });
 }
 

@@ -2288,6 +2288,92 @@ export default {
         });
       }
 
+      // 10E. Update Display Name (Profile)
+      if (pathname === '/account/profile' && (method === 'POST' || method === 'PATCH')) {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required. Please sign in.' }, 401);
+        }
+
+        let body = {};
+        try { body = await request.json(); } catch (e) {
+          return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+        }
+
+        const rawName = typeof body.fullName === 'string' ? body.fullName : '';
+        const cleanName = rawName.replace(/[\r\n\t<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+        const accountKey = `acc:${authenticatedAddress}`;
+        const accRaw = await env.MAIL_KV.get(accountKey);
+        if (!accRaw) {
+          return jsonResponse({ success: false, error: 'Account not found.' }, 404);
+        }
+
+        const accData = JSON.parse(accRaw);
+        accData.fullName = cleanName || null;
+        accData.updatedAt = new Date().toISOString();
+        await env.MAIL_KV.put(accountKey, JSON.stringify(accData));
+
+        return jsonResponse({
+          success: true,
+          message: 'Profile updated.',
+          fullName: accData.fullName
+        });
+      }
+
+      // 10F. Change Password (requires current password + new + confirm)
+      if (pathname === '/account/change-password' && method === 'POST') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required. Please sign in.' }, 401);
+        }
+
+        let body = {};
+        try { body = await request.json(); } catch (e) {
+          return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+        }
+
+        const oldPass = typeof body.oldPassword === 'string' ? body.oldPassword.trim() : '';
+        const newPass = typeof body.newPassword === 'string' ? body.newPassword.trim() : '';
+        const confirmPass = typeof body.confirmPassword === 'string' ? body.confirmPassword.trim() : '';
+
+        if (!oldPass || !newPass || !confirmPass) {
+          return jsonResponse({ success: false, error: 'Please fill in current, new, and confirm password.' }, 400);
+        }
+        if (newPass.length < 6) {
+          return jsonResponse({ success: false, error: 'New password must be at least 6 characters long.' }, 400);
+        }
+        if (newPass !== confirmPass) {
+          return jsonResponse({ success: false, error: 'New password and confirm password do not match.' }, 400);
+        }
+        if (oldPass === newPass) {
+          return jsonResponse({ success: false, error: 'New password must be different from your current password.' }, 400);
+        }
+
+        const accountKey = `acc:${authenticatedAddress}`;
+        const accRaw = await env.MAIL_KV.get(accountKey);
+        if (!accRaw) {
+          return jsonResponse({ success: false, error: 'Account not found.' }, 404);
+        }
+
+        const accData = JSON.parse(accRaw);
+        const oldHash = await hashPassword(oldPass);
+        if (!timingSafeEqualStr(accData.passwordHash, oldHash)) {
+          return jsonResponse({ success: false, error: 'Current password is incorrect.' }, 401);
+        }
+
+        const newHash = await hashPassword(newPass);
+        accData.passwordHash = newHash;
+        accData.updatedAt = new Date().toISOString();
+        await env.MAIL_KV.put(accountKey, JSON.stringify(accData));
+
+        const newToken = btoa(`${authenticatedAddress}:${newHash}:${Date.now()}`);
+        return jsonResponse({
+          success: true,
+          message: 'Password updated successfully.',
+          token: newToken,
+          password: newPass
+        });
+      }
+
       // 11. Mailbox Full Database Sync & Export (Cross-Device Multi-User Sync)
       if (pathname === '/mailbox/db' && method === 'GET') {
         if (!authenticatedAddress) {

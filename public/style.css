@@ -8213,3 +8213,148 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
   width: 16px !important;
   height: 16px !important;
 }
+
+
+/* ==========================================================================
+   ACCOUNT SETTINGS MODAL & CHANGE PASSWORD (v5.30)
+   ========================================================================== */
+
+.settings-modal-card {
+  width: min(460px, 94vw) !important;
+  max-height: 90vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.settings-modal-content {
+  overflow-y: auto !important;
+  padding: 18px 20px 20px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mf-muted);
+}
+
+.settings-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-input-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-save-btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: none;
+  background: var(--mf-button);
+  color: var(--mf-onbutton);
+  font-size: 13.5px;
+  font-weight: 650;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease;
+}
+
+.settings-save-btn:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.settings-save-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.settings-card-flat {
+  margin: 0 !important;
+}
+
+.settings-pass-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-notice {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  border: 1px solid var(--mf-danger-line);
+  background: var(--mf-danger-bg);
+  color: var(--mf-danger);
+}
+
+.settings-notice.is-success {
+  border-color: var(--mf-ok-line);
+  background: var(--mf-ok-bg);
+  color: var(--mf-ok);
+}
+
+.settings-notice.hidden {
+  display: none !important;
+}
+
+.settings-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--mf-line);
+}
+
+.settings-secondary-btn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--mf-line);
+  background: transparent;
+  color: var(--mf-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.settings-secondary-btn:hover {
+  background: var(--mf-hover);
+}
+
+.settings-signout-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: 1px solid var(--mf-danger-line);
+  background: var(--mf-danger-bg);
+  color: var(--mf-danger);
+  font-size: 13px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.settings-signout-btn:hover {
+  background: color-mix(in srgb, var(--mf-danger) 20%, transparent);
+}
