@@ -7744,3 +7744,10 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
   height: 1px;
   background: var(--mf-line);
 }
+
+.modal-limit-note {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  color: var(--mf-muted);
+  text-align: center;
+}

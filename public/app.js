@@ -555,6 +555,12 @@ function setupEventHandlers() {
         return;
       }
 
+      const candidateAddr = `${user.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@${dom.toLowerCase()}`;
+      if (!canAddSavedAccount(candidateAddr)) {
+        switchModalTab('login');
+        return showToast(`Maximum ${MAX_SAVED_ACCOUNTS} saved accounts allowed. Remove one first.`);
+      }
+
       const btn = document.getElementById('modalSubmitCreateBtn');
       if (btn) {
         btn.disabled = true;
@@ -581,6 +587,10 @@ function setupEventHandlers() {
       const addr = modalLoginEmail.value.trim();
       const pass = modalLoginPass.value.trim();
       if (!addr || !pass) return alert('Both email and password are required.');
+
+      if (!canAddSavedAccount(addr)) {
+        return showToast(`Maximum ${MAX_SAVED_ACCOUNTS} saved accounts allowed. Remove one above first.`);
+      }
 
       const btn = document.getElementById('modalSubmitLoginBtn');
       if (btn) {
@@ -1332,16 +1342,49 @@ function openModal(tab = 'create') {
   authModal.classList.remove('hidden');
 }
 
-function saveRecentAccount(account) {
+const MAX_SAVED_ACCOUNTS = 3;
+
+function getSavedAccountsList() {
   try {
     let list = JSON.parse(localStorage.getItem('mailtm_recent_accounts') || '[]');
+    if (!Array.isArray(list)) return [];
+    if (list.length > MAX_SAVED_ACCOUNTS) {
+      // Keep active account if present, then trim to MAX_SAVED_ACCOUNTS
+      const currAddr = currentAccount && currentAccount.address ? currentAccount.address.toLowerCase() : '';
+      if (currAddr) {
+        const activeIdx = list.findIndex(a => (a.address || '').toLowerCase() === currAddr);
+        if (activeIdx > MAX_SAVED_ACCOUNTS - 1) {
+          const [activeItem] = list.splice(activeIdx, 1);
+          list.unshift(activeItem);
+        }
+      }
+      list = list.slice(0, MAX_SAVED_ACCOUNTS);
+      localStorage.setItem('mailtm_recent_accounts', JSON.stringify(list));
+    }
+    return list;
+  } catch (e) {
+    return [];
+  }
+}
+
+function canAddSavedAccount(address) {
+  const clean = (address || '').trim().toLowerCase();
+  if (!clean) return true;
+  const list = getSavedAccountsList();
+  const alreadySaved = list.some(a => (a.address || '').toLowerCase() === clean);
+  return alreadySaved || list.length < MAX_SAVED_ACCOUNTS;
+}
+
+function saveRecentAccount(account) {
+  try {
+    let list = getSavedAccountsList();
     list = list.filter(a => a.address.toLowerCase() !== account.address.toLowerCase());
     list.unshift({
       address: account.address,
       password: account.password,
       savedAt: new Date().toISOString()
     });
-    list = list.slice(0, 8);
+    list = list.slice(0, MAX_SAVED_ACCOUNTS);
     localStorage.setItem('mailtm_recent_accounts', JSON.stringify(list));
     renderRecentAccounts();
   } catch(e) {
@@ -1351,9 +1394,9 @@ function saveRecentAccount(account) {
 
 function renderRecentAccounts() {
   try {
-    const list = JSON.parse(localStorage.getItem('mailtm_recent_accounts') || '[]');
+    const list = getSavedAccountsList();
     if (savedCountBadge) {
-      savedCountBadge.textContent = list.length;
+      savedCountBadge.textContent = `${list.length}/${MAX_SAVED_ACCOUNTS}`;
       savedCountBadge.style.display = list.length > 0 ? 'inline-flex' : 'none';
     }
 
@@ -1366,10 +1409,13 @@ function renderRecentAccounts() {
     const modalSavedSection = document.getElementById('modalSavedSection');
     const modalSavedList = document.getElementById('modalSavedList');
     const modalSavedCount = document.getElementById('modalSavedCount');
-    if (modalSavedCount) modalSavedCount.textContent = list.length;
+    if (modalSavedCount) modalSavedCount.textContent = `${list.length} / ${MAX_SAVED_ACCOUNTS}`;
 
     if (modalSavedSection && modalSavedList) {
       modalSavedList.innerHTML = '';
+      let existingLimitNote = modalSavedSection.querySelector('.modal-limit-note');
+      if (existingLimitNote) existingLimitNote.remove();
+
       if (list.length === 0) {
         modalSavedSection.classList.add('hidden');
       } else {
@@ -1391,7 +1437,7 @@ function renderRecentAccounts() {
             removeBtn.addEventListener('click', (e) => {
               e.stopPropagation();
               try {
-                const updated = JSON.parse(localStorage.getItem('mailtm_recent_accounts') || '[]')
+                const updated = getSavedAccountsList()
                   .filter(a => a.address.toLowerCase() !== acc.address.toLowerCase());
                 localStorage.setItem('mailtm_recent_accounts', JSON.stringify(updated));
                 renderRecentAccounts();
@@ -1419,6 +1465,13 @@ function renderRecentAccounts() {
           }
           modalSavedList.appendChild(item);
         });
+
+        if (list.length >= MAX_SAVED_ACCOUNTS) {
+          const note = document.createElement('p');
+          note.className = 'modal-limit-note';
+          note.textContent = `Maximum ${MAX_SAVED_ACCOUNTS} accounts reached. Remove one (×) to add another.`;
+          modalSavedList.insertAdjacentElement('afterend', note);
+        }
       }
     }
 
