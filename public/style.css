@@ -6865,14 +6865,17 @@ html[data-theme="dark"] .mf-nav-theme-btn .icon-moon { display: none; }
   color: var(--mf-muted) !important;
 }
 
-/* Sidebar Storage Footer */
-.sidebar-storage-widget.mf-side-foot {
+/* Sidebar Footer */
+.mf-side-foot {
   background: var(--mf-surface) !important;
-  border: none !important;
   border-top: 1px solid var(--mf-line) !important;
-  padding: 13px 18px 14px !important;
-  margin: 0 !important;
-  border-radius: 0 !important;
+  padding: 15px 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  color: var(--mf-muted) !important;
+  font-size: 12px !important;
+  flex-shrink: 0 !important;
 }
 
 .mf-status-dot {

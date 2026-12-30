@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5.15">
+  <link rel="stylesheet" href="style.css?v=5.16">
   <script>
     (function() {
       try {
@@ -403,19 +403,10 @@
           <!-- Message List -->
           <div id="messagesContainer" class="messages-container mf-messages"></div>
 
-          <!-- SIDEBAR CLOUD STORAGE STATUS BAR -->
-          <div class="sidebar-storage-widget mf-side-foot" id="sidebarStorageWidget" title="Cloud storage with automatic 60-day message retention">
-            <div class="storage-widget-header">
-              <div class="storage-info-left">
-                <span class="mf-status-dot" aria-hidden="true"></span>
-                <span class="storage-label">Cloud Storage</span>
-                <span class="retention-pill" title="Messages are automatically cleaned after 60 days">60d</span>
-              </div>
-              <span id="storageUsedText" class="storage-fraction">0 KB / 10 GB</span>
-            </div>
-            <div class="storage-track">
-              <div id="storageProgressBar" class="storage-fill" style="width: 2%;"></div>
-            </div>
+          <!-- SIDEBAR FOOTER -->
+          <div class="mf-side-foot">
+            <span class="mf-status-dot" aria-hidden="true"></span>
+            <span>Mailflux workspace</span>
           </div>
         </aside>
 
@@ -885,6 +876,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=5.15"></script>
+  <script src="app.js?v=5.16"></script>
 </body>
 </html>
