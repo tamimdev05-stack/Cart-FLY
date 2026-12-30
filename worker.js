@@ -2329,10 +2329,10 @@ export default {
           return jsonResponse({ success: false, error: 'Could not upload profile photo. Please try again.' }, 502);
         }
 
-        // Optimize delivered avatar URL (256x256 square crop, auto format/quality)
+        // Optimize delivered avatar URL (256x256 square crop, guaranteed WebP delivery)
         const rawSecureUrl = String(uploadData.secure_url);
         const optimizedUrl = rawSecureUrl.includes('/image/upload/')
-          ? rawSecureUrl.replace('/image/upload/', '/image/upload/c_fill,w_256,h_256,g_face,f_auto,q_auto/')
+          ? rawSecureUrl.replace('/image/upload/', '/image/upload/c_fill,w_256,h_256,g_face,f_webp,q_auto:good/')
           : rawSecureUrl;
 
         const accountKey = `acc:${authenticatedAddress}`;

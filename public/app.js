@@ -3217,29 +3217,92 @@ function triggerAvatarPicker(e) {
 if (dropdownAvatarBtn) dropdownAvatarBtn.addEventListener('click', triggerAvatarPicker);
 if (btnUploadAvatar) btnUploadAvatar.addEventListener('click', triggerAvatarPicker);
 
+// Instant client-side resize + WebP conversion (cuts 3-10 MB photos down to ~10-35 KB before upload)
+async function convertImageToWebP(file, size = 512, quality = 0.82) {
+  return new Promise((resolve) => {
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const sw = img.naturalWidth || img.width;
+          const sh = img.naturalHeight || img.height;
+          if (!sw || !sh) {
+            URL.revokeObjectURL(objectUrl);
+            return resolve(file);
+          }
+          // Center-crop square source
+          const side = Math.min(sw, sh);
+          const sx = Math.floor((sw - side) / 2);
+          const sy = Math.floor((sh - side) / 2);
+          const target = Math.min(size, side);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = target;
+          canvas.height = target;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            URL.revokeObjectURL(objectUrl);
+            return resolve(file);
+          }
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, target, target);
+
+          canvas.toBlob((blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (blob && blob.type === 'image/webp' && blob.size > 0) {
+              const baseName = (file.name || 'avatar').replace(/\.[^.]+$/, '');
+              resolve(new File([blob], `${baseName}.webp`, { type: 'image/webp' }));
+            } else {
+              resolve(file);
+            }
+          }, 'image/webp', quality);
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      };
+      img.src = objectUrl;
+    } catch (e) {
+      resolve(file);
+    }
+  });
+}
+
 if (avatarFileInput) {
   avatarFileInput.addEventListener('change', async () => {
     if (!currentAccount || !avatarFileInput.files || !avatarFileInput.files[0]) return;
-    const file = avatarFileInput.files[0];
+    const rawFile = avatarFileInput.files[0];
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-    if (!allowed.includes((file.type || '').toLowerCase())) {
+    if (!allowed.includes((rawFile.type || '').toLowerCase())) {
       showToast('Please choose a JPG, PNG, WebP, or GIF image.');
       return;
     }
-    if (file.size > 3 * 1024 * 1024) {
-      showToast('Image must be smaller than 3 MB.');
+    if (rawFile.size > 10 * 1024 * 1024) {
+      showToast('Image must be smaller than 10 MB.');
       return;
     }
 
     if (dropdownAvatarBtn) dropdownAvatarBtn.classList.add('is-uploading');
     if (btnUploadAvatar) {
       btnUploadAvatar.disabled = true;
-      btnUploadAvatar.textContent = 'Uploading...';
+      btnUploadAvatar.textContent = 'Optimizing...';
     }
 
     try {
+      const optimizedFile = await convertImageToWebP(rawFile, 512, 0.82);
+      if (optimizedFile.size > 3 * 1024 * 1024) {
+        throw new Error('Image is still larger than 3 MB after compression. Please pick a smaller image.');
+      }
+
+      if (btnUploadAvatar) btnUploadAvatar.textContent = 'Uploading...';
       const fd = new FormData();
-      fd.append('file', file);
+      fd.append('file', optimizedFile, optimizedFile.name || 'avatar.webp');
       const res = await fetch('/api/account/avatar', {
         method: 'POST',
         headers: {
