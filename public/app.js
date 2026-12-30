@@ -2479,21 +2479,22 @@ const btnRemoveAvatar = document.getElementById('btnRemoveAvatar');
 
 function renderProfileAvatars() {
   if (!currentAccount) return;
-  const initial = (getShortName(currentAccount.address).charAt(0) || 'U').toUpperCase();
+  const humanIconNav = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
+  const humanIconDrop = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
   const url = currentAccount.avatarUrl || '';
 
   if (navAvatar) {
     if (url) {
       navAvatar.innerHTML = `<img src="${escapeHtml(url)}" alt="Profile photo" />`;
     } else {
-      navAvatar.textContent = initial;
+      navAvatar.innerHTML = humanIconNav;
     }
   }
   if (dropdownAvatarContent) {
     if (url) {
       dropdownAvatarContent.innerHTML = `<img src="${escapeHtml(url)}" alt="Profile photo" />`;
     } else {
-      dropdownAvatarContent.textContent = initial;
+      dropdownAvatarContent.innerHTML = humanIconDrop;
     }
   }
   if (btnUploadAvatar) {
