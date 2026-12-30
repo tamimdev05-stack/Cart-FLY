@@ -1046,8 +1046,18 @@ export default {
           if (trimmedName) cleanFullName = trimmedName;
         }
 
+        function generateMailboxId() {
+          const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+          const bytes = new Uint8Array(10);
+          crypto.getRandomValues(bytes);
+          let out = '';
+          for (let i = 0; i < bytes.length; i++) out += chars[bytes[i] % chars.length];
+          return out;
+        }
+
         const accountRecord = {
           id: address,
+          mailboxId: generateMailboxId(),
           address,
           fullName: cleanFullName,
           passwordHash: passHash,
@@ -1066,6 +1076,7 @@ export default {
           success: true,
           account: {
             id: address,
+            mailboxId: accountRecord.mailboxId,
             address,
             fullName: accountRecord.fullName || null,
             avatarUrl: accountRecord.avatarUrl || null,
@@ -1115,11 +1126,21 @@ export default {
         const gdriveRaw = await env.MAIL_KV.get(`gdrive:${cleanAddress}`);
         const gdriveData = gdriveRaw ? JSON.parse(gdriveRaw) : null;
         const currentAcc = existing ? JSON.parse(existing) : null;
+        if (currentAcc && !currentAcc.mailboxId) {
+          const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+          const bytes = new Uint8Array(10);
+          crypto.getRandomValues(bytes);
+          let genId = '';
+          for (let i = 0; i < bytes.length; i++) genId += chars[bytes[i] % chars.length];
+          currentAcc.mailboxId = genId;
+          await env.MAIL_KV.put(accountKey, JSON.stringify(currentAcc));
+        }
 
         return jsonResponse({
           success: true,
           account: {
             id: cleanAddress,
+            mailboxId: currentAcc ? currentAcc.mailboxId : null,
             address: cleanAddress,
             fullName: currentAcc ? (currentAcc.fullName || null) : null,
             avatarUrl: currentAcc ? (currentAcc.avatarUrl || null) : null,

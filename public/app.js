@@ -376,6 +376,7 @@ function setupEventHandlers() {
       activeMessageId = null;
       if (readerPane) readerPane.classList.add('hidden');
       if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+      updateWorkspaceUrl('inbox', null);
       renderMessagesList(getSearchQuery());
     });
   }
@@ -389,8 +390,30 @@ function setupEventHandlers() {
       activeMessageId = null;
       if (readerPane) readerPane.classList.add('hidden');
       if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+      updateWorkspaceUrl('sent', null);
       renderMessagesList(getSearchQuery());
       await fetchSentMessages();
+    });
+  }
+
+  // Brand logo click stays in active mailbox (never jumps to #signin when logged in)
+  const navBrandLink = document.getElementById('navBrandLink');
+  if (navBrandLink) {
+    navBrandLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (currentAccount) {
+        currentFolder = 'inbox';
+        if (tabInbox) tabInbox.classList.add('active');
+        if (tabSent) tabSent.classList.remove('active');
+        activeMessageId = null;
+        if (readerPane) readerPane.classList.add('hidden');
+        if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+        updateWorkspaceUrl('inbox', null);
+        renderMessagesList(getSearchQuery());
+      } else {
+        history.replaceState(null, '', '/signin');
+        if (window.showLandingTab) window.showLandingTab('signin');
+      }
     });
   }
 
@@ -819,9 +842,45 @@ async function loginAccount(address, password) {
   return currentAccount;
 }
 
+function getMailboxPublicId(account) {
+  if (!account) return 'box';
+  if (account.mailboxId && /^[a-z0-9]{6,16}$/i.test(account.mailboxId)) {
+    return String(account.mailboxId).toLowerCase();
+  }
+  // Stable deterministic 10-char privacy-safe fallback for older cached sessions
+  const seed = String(account.address || 'mailflux').toLowerCase();
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < seed.length; i++) {
+    const c = seed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i * 31), 0x85ebca6b);
+  }
+  const part1 = (h1 >>> 0).toString(36).padStart(6, '0').slice(0, 5);
+  const part2 = (h2 >>> 0).toString(36).padStart(6, '0').slice(0, 5);
+  return part1 + part2;
+}
+
+function updateWorkspaceUrl(folder = 'inbox', messageId = null) {
+  try {
+    if (!currentAccount) return;
+    const mid = getMailboxPublicId(currentAccount);
+    const cleanFolder = folder === 'sent' ? 'sent' : 'inbox';
+    let target = `/u/${mid}/${cleanFolder}`;
+    if (messageId) {
+      const safeId = String(messageId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+      if (safeId) target += `/${safeId}`;
+    }
+    if (location.pathname !== target || location.hash) {
+      history.replaceState(null, '', target);
+    }
+  } catch (e) {}
+}
+
 function renderActiveSession() {
   persistCurrentAccount(currentAccount);
   document.documentElement.classList.add('has-session');
+  updateWorkspaceUrl('inbox', null);
 
   const shortHandle = getShortName(currentAccount.address);
   const initial = shortHandle.charAt(0).toUpperCase();
@@ -969,8 +1028,13 @@ function renderLoggedOutView() {
 
   renderRecentAccounts();
   if (window.showLandingTab) {
-    const hash = (location.hash || '').replace('#', '');
-    window.showLandingTab(hash === 'create' ? 'create' : 'signin');
+    const path = (location.pathname || '').toLowerCase();
+    const hash = (location.hash || '').replace('#', '').toLowerCase();
+    const isCreate = path === '/create' || path === '/signup' || hash === 'create' || hash === 'signup';
+    if (path.startsWith('/u/') || hash) {
+      history.replaceState(null, '', isCreate ? '/create' : '/signin');
+    }
+    window.showLandingTab(isCreate ? 'create' : 'signin');
   }
 }
 
@@ -978,9 +1042,7 @@ function signOut() {
   clearSavedAccount();
   sessionRememberMe = true;
   renderLoggedOutView();
-  if (location.hash !== '#signin') {
-    history.replaceState(null, '', '#signin');
-  }
+  history.replaceState(null, '', '/signin');
   const mfPw = document.getElementById('mfPassword');
   if (mfPw) mfPw.value = '';
   const mfCpw = document.getElementById('mfConfirmPassword');
@@ -1133,10 +1195,14 @@ function setupLandingUserAuth() {
   };
 
   function syncRoute() {
+    if (currentAccount) return;
+    const path = (location.pathname || '').toLowerCase();
     const hash = (location.hash || '').replace('#', '').toLowerCase();
-    if (hash === 'create' || hash === 'signup') {
+    if (path === '/create' || path === '/signup' || hash === 'create' || hash === 'signup') {
+      if (path !== '/create' || location.hash) history.replaceState(null, '', '/create');
       setMode('signup');
-    } else if (hash === 'signin' || hash === 'login' || !hash) {
+    } else if (path === '/signin' || path === '/login' || hash === 'signin' || hash === 'login' || path === '/') {
+      if ((path !== '/signin' && path !== '/') || location.hash) history.replaceState(null, '', '/signin');
       setMode('login');
     }
   }
@@ -1146,7 +1212,7 @@ function setupLandingUserAuth() {
   if (switchBtn) {
     switchBtn.addEventListener('click', () => {
       const next = mode === 'signup' ? 'login' : 'signup';
-      location.hash = next === 'signup' ? 'create' : 'signin';
+      history.replaceState(null, '', next === 'signup' ? '/create' : '/signin');
       setMode(next);
     });
   }
@@ -1856,6 +1922,7 @@ function renderMessagesList(filterText = '') {
 async function loadMessage(id) {
   if (!currentAccount) return;
   activeMessageId = id;
+  updateWorkspaceUrl(currentFolder, id);
 
   // 1. Instantly mark as read locally so the dot disappears immediately and persist
   const targetMsg = messages.find(m => m.id === id);
@@ -1955,6 +2022,7 @@ async function deleteMessage(id) {
       } catch(e) {}
       activeMessageId = null;
       activeLoadedMessage = null;
+      updateWorkspaceUrl(currentFolder, null);
       renderMessagesList(getSearchQuery());
       document.body.classList.remove('mobile-viewing-message');
       readerPane.classList.add('hidden');
@@ -2477,6 +2545,7 @@ if (btnMobileBackToList) {
   btnMobileBackToList.addEventListener('click', () => {
     document.body.classList.remove('mobile-viewing-message');
     activeMessageId = null;
+    updateWorkspaceUrl(currentFolder, null);
     const allCards = messagesContainer ? messagesContainer.querySelectorAll('.msg-item-card') : [];
     allCards.forEach(c => c.classList.remove('active'));
     if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
