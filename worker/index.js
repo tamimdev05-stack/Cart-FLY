@@ -789,22 +789,38 @@ async function checkRateLimit(kv, key, maxHits, windowMs) {
   }
 }
 
-// CORS Headers helper
-function corsHeaders() {
+// Strict CORS allowlist (blocks arbitrary third-party cross-origin API access)
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://coveset.com',
+  'https://www.coveset.com',
+  'https://mailflux.online',
+  'https://www.mailflux.online',
+  'https://freelancingaid.online',
+  'http://localhost:3000',
+  'http://localhost:3001'
+]);
+
+function corsHeaders(requestOrigin = '') {
+  const origin = requestOrigin && ALLOWED_CORS_ORIGINS.has(requestOrigin) ? requestOrigin : 'https://coveset.com';
   return {
-    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Origin, X-Requested-With, Content-Type, Accept, Authorization',
+    'Vary': 'Origin',
     'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0'
   };
 }
+
+let _currentRequestOrigin = '';
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      ...corsHeaders()
+      'X-Content-Type-Options': 'nosniff',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+      ...corsHeaders(_currentRequestOrigin)
     }
   });
 }
@@ -1089,10 +1105,11 @@ export default {
     const env = createSmartEnv(rawEnv);
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
+    _currentRequestOrigin = request.headers.get('origin') || '';
 
     // CORS preflight
     if (method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders() });
+      return new Response(null, { status: 204, headers: corsHeaders(_currentRequestOrigin) });
     }
 
     // Redirect legacy web host (mailflux.online) & www.coveset.com -> coveset.com (301)
@@ -1155,9 +1172,20 @@ export default {
 
       // 2. Create Account
       if (pathname === '/create-account' && method === 'POST') {
+        const clientIp = request.headers.get('cf-connecting-ip') || 'unknown';
+        const signupLimit = await checkRateLimit(env.MAIL_KV, `rl:signup:ip:${clientIp}`, 10, 60 * 60 * 1000);
+        if (!signupLimit.allowed) {
+          return jsonResponse({ success: false, error: `Too many account creations. Please try again in ${signupLimit.retryAfterSec}s.` }, 429);
+        }
+
         let body = {};
         try { body = await request.json(); } catch(e) {
           return jsonResponse({ success: false, error: 'Invalid JSON request body' }, 400);
+        }
+
+        // Silent honeypot check for automated bots
+        if (body.website && typeof body.website === 'string' && body.website.trim().length > 0) {
+          return jsonResponse({ success: false, error: 'Request rejected.' }, 400);
         }
 
         const { username, domain, password, confirmPassword, recoveryEmail, fullName } = body;
@@ -1192,8 +1220,8 @@ export default {
           }, 403);
         }
 
-        if (password.length < 6) {
-          return jsonResponse({ success: false, error: 'Password must be at least 6 characters long.' }, 400);
+        if (password.length < 8) {
+          return jsonResponse({ success: false, error: 'Password must be at least 8 characters long.' }, 400);
         }
 
         // Validate domain against SIGNUP_DOMAINS (new accounts strictly on coveset.com)
@@ -1280,7 +1308,6 @@ export default {
             address,
             fullName: accountRecord.fullName || null,
             avatarUrl: accountRecord.avatarUrl || null,
-            password: password.trim(),
             token,
             recoveryEmail: accountRecord.recoveryEmail,
             gdriveLinked: !!gdriveRaw,
@@ -1344,7 +1371,6 @@ export default {
             address: cleanAddress,
             fullName: currentAcc ? (currentAcc.fullName || null) : null,
             avatarUrl: currentAcc ? (currentAcc.avatarUrl || null) : null,
-            password: password.trim(),
             token,
             recoveryEmail: currentAcc ? (currentAcc.recoveryEmail || null) : null,
             gdriveLinked: !!gdriveRaw,
@@ -1408,6 +1434,12 @@ export default {
 
       // 3B. Password Recovery - Send 6-Digit OTP via Brevo
       if (pathname === '/auth/send-recovery-otp' && method === 'POST') {
+        const otpIp = request.headers.get('cf-connecting-ip') || 'unknown';
+        const otpLimit = await checkRateLimit(env.MAIL_KV, `rl:otp:ip:${otpIp}`, 5, 15 * 60 * 1000);
+        if (!otpLimit.allowed) {
+          return jsonResponse({ success: false, error: `Too many OTP requests. Please try again in ${otpLimit.retryAfterSec}s.` }, 429);
+        }
+
         let body = {};
         try { body = await request.json(); } catch(e) {
           return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
@@ -1506,8 +1538,8 @@ export default {
         }
 
         const { address, newPassword, method: resetMethod, otp, googleToken } = body;
-        if (!address || !address.trim() || !newPassword || newPassword.trim().length < 6) {
-          return jsonResponse({ success: false, error: 'Valid mailbox address and new password (min 6 characters) are required.' }, 400);
+        if (!address || !address.trim() || !newPassword || newPassword.trim().length < 8) {
+          return jsonResponse({ success: false, error: 'Valid mailbox address and new password (min 8 characters) are required.' }, 400);
         }
 
         const cleanAddress = address.trim().toLowerCase();
@@ -1572,7 +1604,6 @@ export default {
           account: {
             id: cleanAddress,
             address: cleanAddress,
-            password: newPassword.trim(),
             token,
             gdriveLinked: !!gdriveRaw,
             driveEmail: gdriveData ? gdriveData.driveEmail : null,
@@ -2521,8 +2552,8 @@ export default {
         if (!oldPass || !newPass || !confirmPass) {
           return jsonResponse({ success: false, error: 'Please fill in current, new, and confirm password.' }, 400);
         }
-        if (newPass.length < 6) {
-          return jsonResponse({ success: false, error: 'New password must be at least 6 characters long.' }, 400);
+        if (newPass.length < 8) {
+          return jsonResponse({ success: false, error: 'New password must be at least 8 characters long.' }, 400);
         }
         if (newPass !== confirmPass) {
           return jsonResponse({ success: false, error: 'New password and confirm password do not match.' }, 400);
@@ -2552,8 +2583,7 @@ export default {
         return jsonResponse({
           success: true,
           message: 'Password updated successfully.',
-          token: newToken,
-          password: newPass
+          token: newToken
         });
       }
 

@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.39">
+  <link rel="stylesheet" href="/style.css?v=5.41">
   <script>
     (function() {
       try {
@@ -674,7 +674,7 @@
             <div class="reader-body">
               <div id="panePreview" class="body-pane active">
                 <div class="email-sheet-wrap">
-                  <iframe id="emailFrame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-scripts" title="Email content"></iframe>
+                  <iframe id="emailFrame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Email content"></iframe>
                 </div>
               </div>
               <div id="paneText" class="body-pane">
@@ -852,15 +852,9 @@
                 <div class="settings-row-between">
                   <div>
                     <div class="settings-row-title">Current password</div>
-                    <div class="settings-row-desc pwd-masked" id="dropdownPasswordText">••••••••••••</div>
+                    <div class="settings-row-desc pwd-masked" id="dropdownPasswordText">Stored securely as an encrypted hash</div>
                   </div>
-                  <button type="button" id="dropdownCopyPassBtn" class="settings-outline-btn" aria-label="Copy current password">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
-                    <span>Copy</span>
-                  </button>
+                  <span class="settings-outline-btn" style="pointer-events:none;opacity:0.75;">Protected</span>
                 </div>
               </div>
 
@@ -1405,6 +1399,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.40"></script>
+  <script src="/app.js?v=5.41"></script>
 </body>
 </html>

@@ -176,7 +176,10 @@ function persistCurrentAccount(account, rememberOverride) {
   const shouldRemember = typeof rememberOverride === 'boolean' ? rememberOverride : sessionRememberMe;
   sessionRememberMe = shouldRemember;
   try {
-    const serialized = JSON.stringify(account);
+    // NEVER store plaintext passwords in browser storage
+    const safeAccount = { ...(account || {}) };
+    delete safeAccount.password;
+    const serialized = JSON.stringify(safeAccount);
     if (shouldRemember) {
       localStorage.setItem('mailtm_current_account', serialized);
       sessionStorage.removeItem('mailtm_current_account');
@@ -202,7 +205,12 @@ window.addEventListener('DOMContentLoaded', () => {
   if (saved) {
     try {
       const parsed = JSON.parse(saved);
-      if (parsed && parsed.address && parsed.password && parsed.token) {
+      if (parsed && parsed.address && parsed.token) {
+        // Scrub any legacy plaintext password immediately
+        if ('password' in parsed) {
+          delete parsed.password;
+          persistCurrentAccount(parsed);
+        }
         currentAccount = parsed;
         document.documentElement.classList.add('has-session');
         renderActiveSession();
@@ -253,35 +261,12 @@ function setupEventHandlers() {
     });
   }
 
-  // Dropdown Password Show/Hide
+  // Dropdown Password reveal/copy intentionally disabled (plaintext passwords are never stored in browser)
   if (dropdownTogglePassBtn) {
-    dropdownTogglePassBtn.addEventListener('click', () => {
-      if (!currentAccount) return;
-      isPassRevealed = !isPassRevealed;
-      if (isPassRevealed) {
-        dropdownPasswordText.textContent = currentAccount.password || '';
-        dropdownPasswordText.classList.remove('pwd-masked');
-        dropdownTogglePassBtn.textContent = 'Hide';
-      } else {
-        dropdownPasswordText.textContent = '••••••••••••';
-        dropdownPasswordText.classList.add('pwd-masked');
-        dropdownTogglePassBtn.textContent = 'Show';
-      }
-    });
+    dropdownTogglePassBtn.style.display = 'none';
   }
-
-  // Dropdown Copy Password
   if (dropdownCopyPassBtn) {
-    dropdownCopyPassBtn.addEventListener('click', () => {
-      if (!currentAccount) return;
-      navigator.clipboard.writeText(currentAccount.password || '');
-      const prevHtml = dropdownCopyPassBtn.innerHTML;
-      dropdownCopyPassBtn.innerHTML = CHECK_ICON_SVG + '<span>Copied</span>';
-      showToast('Password copied to clipboard!');
-      setTimeout(() => {
-        dropdownCopyPassBtn.innerHTML = prevHtml;
-      }, 1500);
-    });
+    dropdownCopyPassBtn.style.display = 'none';
   }
 
   // Dropdown Menu Actions
@@ -580,7 +565,7 @@ function setupEventHandlers() {
       const dom = modalRegDomainSelect.value;
       const pass = modalRegPassword.value.trim();
       const confirmPass = modalRegPasswordConfirm ? modalRegPasswordConfirm.value.trim() : pass;
-      if (!user || !pass || pass.length < 6) return showToast('Username & password (min 6 chars) required.');
+      if (!user || !pass || pass.length < 8) return showToast('Username & password (min 8 chars) required.');
       if (pass !== confirmPass) {
         showToast('Passwords do not match. Please re-enter both passwords.');
         if (modalRegPasswordConfirm) modalRegPasswordConfirm.focus();
@@ -1036,7 +1021,7 @@ function renderLoggedOutView() {
   }
   if (readerPane) readerPane.classList.add('hidden');
   if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
-  if (emailFrame) emailFrame.src = 'about:blank';
+  if (emailFrame) { emailFrame.removeAttribute('src'); emailFrame.srcdoc = ''; }
   if (dropdownPasswordText) {
     dropdownPasswordText.textContent = '••••••••••••';
     dropdownPasswordText.classList.add('pwd-masked');
@@ -1395,9 +1380,9 @@ function setupLandingUserAuth() {
       return;
     }
 
-    if (pass.length < 6) {
+    if (pass.length < 8) {
       if (passwordField) passwordField.classList.add('is-error');
-      showNotice('Password must be at least 6 characters long.');
+      showNotice('Password must be at least 8 characters long.');
       passwordInput.focus();
       return;
     }
@@ -1481,6 +1466,20 @@ function getSavedAccountsList() {
   try {
     let list = JSON.parse(localStorage.getItem('mailtm_recent_accounts') || '[]');
     if (!Array.isArray(list)) return [];
+    // Immediately scrub any legacy plaintext passwords from saved accounts
+    let scrubbed = false;
+    list = list.map((a) => {
+      if (a && 'password' in a) {
+        scrubbed = true;
+        const copy = { ...a };
+        delete copy.password;
+        return copy;
+      }
+      return a;
+    });
+    if (scrubbed) {
+      localStorage.setItem('mailtm_recent_accounts', JSON.stringify(list));
+    }
     if (list.length > MAX_SAVED_ACCOUNTS) {
       // Keep active account if present, then trim to MAX_SAVED_ACCOUNTS
       const currAddr = currentAccount && currentAccount.address ? currentAccount.address.toLowerCase() : '';
@@ -1512,9 +1511,13 @@ function saveRecentAccount(account) {
   try {
     let list = getSavedAccountsList();
     list = list.filter(a => a.address.toLowerCase() !== account.address.toLowerCase());
+    // Store only revocable session token & profile metadata (NEVER plaintext password)
     list.unshift({
       address: account.address,
-      password: account.password,
+      mailboxId: account.mailboxId || null,
+      fullName: account.fullName || null,
+      token: account.token || null,
+      recoveryEmail: account.recoveryEmail || null,
       avatarUrl: account.avatarUrl || null,
       savedAt: new Date().toISOString()
     });
@@ -1585,19 +1588,32 @@ function renderRecentAccounts() {
 
           if (!isCurr) {
             item.addEventListener('click', async () => {
-              if (acc.password) {
+              if (acc.token) {
                 try {
-                  await loginAccount(acc.address, acc.password);
-                  if (authModal) authModal.classList.add('hidden');
-                } catch (err) {
-                  showToast(err.message || 'Could not switch account. Please enter password.');
-                  if (modalLoginEmail) modalLoginEmail.value = acc.address;
-                  if (modalLoginPass) modalLoginPass.focus();
-                }
-              } else {
-                if (modalLoginEmail) modalLoginEmail.value = acc.address;
-                if (modalLoginPass) modalLoginPass.focus();
+                  const switchRes = await fetch('/api/messages', {
+                    headers: { 'Authorization': `Bearer ${acc.token}` }
+                  });
+                  if (switchRes.ok) {
+                    const nextAcc = {
+                      id: acc.address,
+                      mailboxId: acc.mailboxId || null,
+                      address: acc.address,
+                      fullName: acc.fullName || null,
+                      token: acc.token,
+                      recoveryEmail: acc.recoveryEmail || null,
+                      avatarUrl: acc.avatarUrl || null
+                    };
+                    currentAccount = nextAcc;
+                    persistCurrentAccount(nextAcc);
+                    if (authModal) authModal.classList.add('hidden');
+                    renderActiveSession();
+                    return;
+                  }
+                } catch (err) {}
+                showToast('Session expired. Please enter your password to switch.');
               }
+              if (modalLoginEmail) modalLoginEmail.value = acc.address;
+              if (modalLoginPass) modalLoginPass.focus();
             });
           }
           modalSavedList.appendChild(item);
@@ -1774,8 +1790,8 @@ function renderMessageDetails(msg) {
   }
 
   const processedHtml = prepareEmailHtml(html);
-  const blob = new Blob([processedHtml], { type: 'text/html; charset=utf-8' });
-  emailFrame.src = URL.createObjectURL(blob);
+  emailFrame.removeAttribute('src');
+  emailFrame.srcdoc = processedHtml;
 
   textPreviewBody.innerHTML = linkify(escapeHtml(msg.text || '(No plain text body)'));
   sourcePreviewBody.textContent = JSON.stringify(msg, null, 2);
@@ -1792,12 +1808,8 @@ async function fetchMessages() {
     });
 
     if (res.status === 401) {
-      if (currentAccount.password) {
-        await loginAccount(currentAccount.address, currentAccount.password);
-      } else {
-        signOut();
-        alert('Session expired. Please sign in again.');
-      }
+      showToast('Session expired. Please sign in again.');
+      signOut();
       return;
     }
 
@@ -2034,7 +2046,7 @@ async function loadMessage(id) {
     senderAvatar.textContent = '…';
     recipientAddress.textContent = currentAccount.address;
     messageDate.textContent = '...';
-    if (emailFrame) emailFrame.src = 'about:blank';
+    if (emailFrame) { emailFrame.removeAttribute('src'); emailFrame.srcdoc = ''; }
     if (textPreviewBody) textPreviewBody.textContent = 'Loading message content...';
     if (sourcePreviewBody) sourcePreviewBody.textContent = '';
   }
@@ -2060,7 +2072,8 @@ async function loadMessage(id) {
       if (textPreviewBody) textPreviewBody.textContent = err.message || 'Unable to load message content.';
       if (emailFrame) {
         const errHtml = `<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:40px;color:#475569;text-align:center;"><h3 style="color:#0f172a;margin:0 0 8px;">Message unavailable</h3><p style="margin:0;font-size:14px;">${errMsg}</p></body></html>`;
-        emailFrame.src = URL.createObjectURL(new Blob([errHtml], { type: 'text/html; charset=utf-8' }));
+        emailFrame.removeAttribute('src');
+        emailFrame.srcdoc = errHtml;
       }
     }
   }
@@ -2190,6 +2203,49 @@ function decodeQuotedPrintable(input) {
   }
 }
 
+function sanitizeEmailHtml(rawHtml) {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(rawHtml, 'text/html');
+    const forbidden = doc.querySelectorAll('script, iframe, frame, frameset, object, embed, applet, form, input, button, select, textarea, base, meta, link[rel*="import" i], link[rel*="stylesheet" i], svg, math, audio, video, source');
+    forbidden.forEach((el) => el.remove());
+
+    const allEls = doc.body ? doc.body.querySelectorAll('*') : doc.querySelectorAll('*');
+    allEls.forEach((el) => {
+      const attrs = Array.from(el.attributes);
+      for (const attr of attrs) {
+        const name = attr.name.toLowerCase();
+        const val = (attr.value || '').trim().toLowerCase();
+        if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction' || name === 'xlink:href') {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if ((name === 'href' || name === 'src' || name === 'background' || name === 'action') &&
+            (val.startsWith('javascript:') || val.startsWith('vbscript:') || val.startsWith('data:text/html'))) {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (name === 'style' && /(expression\s*\(|javascript:|vbscript:|behavior\s*:|@import)/i.test(val)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+      if (el.tagName === 'A') {
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+
+    const headStyles = Array.from(doc.querySelectorAll('style'))
+      .map((s) => s.textContent || '')
+      .filter((css) => !/(expression\s*\(|javascript:|@import)/i.test(css))
+      .join('\n');
+    const safeBody = doc.body ? doc.body.innerHTML : '';
+    return { safeBody, headStyles };
+  } catch (e) {
+    return { safeBody: escapeHtml(rawHtml), headStyles: '' };
+  }
+}
+
 function prepareEmailHtml(rawHtml) {
   if (!rawHtml) return '';
 
@@ -2198,7 +2254,8 @@ function prepareEmailHtml(rawHtml) {
     processed = decodeQuotedPrintable(processed);
   }
 
-  // 1. Inject <base target="_blank"> and responsive typography styles
+  const { safeBody, headStyles } = sanitizeEmailHtml(processed);
+
   const baseTag = '<base target="_blank">';
   const defaultStyles = `
     <style>
@@ -2224,50 +2281,12 @@ function prepareEmailHtml(rawHtml) {
         word-break: break-word !important;
         font-family: inherit !important;
       }
+      a { color: #171717; }
     </style>
+    ${headStyles ? `<style>${headStyles}</style>` : ''}
   `;
 
-  // 2. Client script inside iframe to guarantee all anchor clicks open in a new tab
-  const clickScript = `
-    <script>
-      (function() {
-        function enforceNewTab() {
-          var links = document.getElementsByTagName('a');
-          for (var i = 0; i < links.length; i++) {
-            links[i].setAttribute('target', '_blank');
-            links[i].setAttribute('rel', 'noopener noreferrer');
-          }
-        }
-        if (document.readyState === 'loading') {
-          document.addEventListener('DOMContentLoaded', enforceNewTab);
-        } else {
-          enforceNewTab();
-        }
-        document.addEventListener('click', function(e) {
-          var a = e.target.closest ? e.target.closest('a') : null;
-          if (a && a.href && !a.href.startsWith('javascript:')) {
-            a.setAttribute('target', '_blank');
-            a.setAttribute('rel', 'noopener noreferrer');
-          }
-        }, true);
-      })();
-    <\/script>
-  `;
-
-  const injectedHead = `${baseTag}${defaultStyles}${clickScript}`;
-
-  if (/<head[^>]*>/i.test(processed)) {
-    processed = processed.replace(/<head[^>]*>/i, `$&${injectedHead}`);
-  } else if (/<html[^>]*>/i.test(processed)) {
-    processed = processed.replace(/<html[^>]*>/i, `$&<head>${injectedHead}</head>`);
-  } else {
-    processed = `<!DOCTYPE html><html><head>${injectedHead}</head><body>${processed}</body></html>`;
-  }
-
-  // Also replace any existing target="_self" or target="_parent" or target="_top" with target="_blank"
-  processed = processed.replace(/target\s*=\s*["'](?:_self|_parent|_top)["']/gi, 'target="_blank"');
-
-  return processed;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8">${baseTag}${defaultStyles}</head><body>${safeBody}</body></html>`;
 }
 
 function showToast(msg) {
@@ -2467,8 +2486,8 @@ if (btnRecVerifyOtp) {
 if (btnRecSubmitNewPass) {
   btnRecSubmitNewPass.addEventListener('click', async () => {
     const newPass = recNewPassword ? recNewPassword.value.trim() : '';
-    if (newPass.length < 6) {
-      showToast('Password must be at least 6 characters.');
+    if (newPass.length < 8) {
+      showToast('Password must be at least 8 characters.');
       return;
     }
 
@@ -2972,8 +2991,8 @@ if (changePasswordForm) {
     if (!oldPassword || !newPassword || !confirmPassword) {
       return showCpNotice('Please fill in all three password fields.');
     }
-    if (newPassword.length < 6) {
-      return showCpNotice('New password must be at least 6 characters long.');
+    if (newPassword.length < 8) {
+      return showCpNotice('New password must be at least 8 characters long.');
     }
     if (newPassword !== confirmPassword) {
       return showCpNotice('New password and confirm password do not match.');
@@ -3001,7 +3020,7 @@ if (changePasswordForm) {
         throw new Error(data.error || 'Could not update password.');
       }
 
-      currentAccount.password = data.password || newPassword;
+      delete currentAccount.password;
       if (data.token) currentAccount.token = data.token;
       persistCurrentAccount(currentAccount);
       saveRecentAccount(currentAccount);
