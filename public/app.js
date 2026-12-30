@@ -1107,31 +1107,64 @@ function setupLandingUserAuth() {
 
   let mode = 'login'; // 'login' | 'signup'
 
-  function applyTheme(t) {
-    const next = t === 'dark' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = next;
-    if (lightBtn) {
-      lightBtn.classList.toggle('active', next === 'light');
-      lightBtn.setAttribute('aria-pressed', String(next === 'light'));
-    }
-    if (darkBtn) {
-      darkBtn.classList.toggle('active', next === 'dark');
-      darkBtn.setAttribute('aria-pressed', String(next === 'dark'));
-    }
+  function getStoredThemePref() {
     try {
-      localStorage.setItem('mailflux-theme', next);
+      const saved = localStorage.getItem('mailflux-theme');
+      if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
     } catch (e) {}
+    return 'system';
   }
 
-  let initialTheme = 'light';
+  function resolveTheme(pref) {
+    if (pref === 'dark' || pref === 'light') return pref;
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+    } catch (e) {}
+    return 'light';
+  }
+
+  function applyTheme(t) {
+    const pref = (t === 'dark' || t === 'light' || t === 'system') ? t : 'system';
+    const resolved = resolveTheme(pref);
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.dataset.themePref = pref;
+    if (lightBtn) {
+      lightBtn.classList.toggle('active', resolved === 'light');
+      lightBtn.setAttribute('aria-pressed', String(resolved === 'light'));
+    }
+    if (darkBtn) {
+      darkBtn.classList.toggle('active', resolved === 'dark');
+      darkBtn.setAttribute('aria-pressed', String(resolved === 'dark'));
+    }
+    try {
+      if (pref === 'system') {
+        localStorage.removeItem('mailflux-theme');
+      } else {
+        localStorage.setItem('mailflux-theme', pref);
+      }
+    } catch (e) {}
+    if (typeof syncSettingsThemeButtons === 'function') syncSettingsThemeButtons();
+  }
+
+  applyTheme(getStoredThemePref());
+
   try {
-    initialTheme = localStorage.getItem('mailflux-theme') === 'dark' ? 'dark' : 'light';
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSystemThemeChange = () => {
+        if (getStoredThemePref() === 'system') {
+          applyTheme('system');
+        }
+      };
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSystemThemeChange);
+      else if (typeof mq.addListener === 'function') mq.addListener(onSystemThemeChange);
+    }
   } catch (e) {}
-  applyTheme(initialTheme);
 
   if (lightBtn) lightBtn.addEventListener('click', () => applyTheme('light'));
   if (darkBtn) darkBtn.addEventListener('click', () => applyTheme('dark'));
   window.setMailfluxTheme = applyTheme;
+  window.getMailfluxThemePref = getStoredThemePref;
 
   function showNotice(text, type = 'error') {
     if (!notice) return;
@@ -2595,6 +2628,7 @@ const settingsFullNameInput = document.getElementById('settingsFullNameInput');
 const btnSaveDisplayName = document.getElementById('btnSaveDisplayName');
 const settingsUploadAvatarBtn = document.getElementById('settingsUploadAvatarBtn');
 const settingsRemoveAvatarBtn = document.getElementById('settingsRemoveAvatarBtn');
+const settingsSystemBtn = document.getElementById('settingsSystemBtn');
 const settingsLightBtn = document.getElementById('settingsLightBtn');
 const settingsDarkBtn = document.getElementById('settingsDarkBtn');
 const toggleNotifSound = document.getElementById('toggleNotifSound');
@@ -2618,9 +2652,17 @@ const deleteAccountNotice = document.getElementById('deleteAccountNotice');
 const btnDeleteAccountSubmit = document.getElementById('btnDeleteAccountSubmit');
 
 function syncSettingsThemeButtons() {
-  const isDark = document.documentElement.dataset.theme === 'dark';
-  if (settingsLightBtn) settingsLightBtn.classList.toggle('active', !isDark);
-  if (settingsDarkBtn) settingsDarkBtn.classList.toggle('active', isDark);
+  let pref = 'system';
+  try {
+    if (window.getMailfluxThemePref) pref = window.getMailfluxThemePref();
+    else {
+      const s = localStorage.getItem('mailflux-theme');
+      if (s === 'dark' || s === 'light') pref = s;
+    }
+  } catch (e) {}
+  if (settingsSystemBtn) settingsSystemBtn.classList.toggle('active', pref === 'system');
+  if (settingsLightBtn) settingsLightBtn.classList.toggle('active', pref === 'light');
+  if (settingsDarkBtn) settingsDarkBtn.classList.toggle('active', pref === 'dark');
 }
 
 function switchSettingsTab(tab = 'general') {
@@ -2711,7 +2753,18 @@ if (settingsRemoveAvatarBtn) {
   });
 }
 
-// Appearance buttons inside Settings
+// Appearance buttons inside Settings (System / Light / Dark)
+if (settingsSystemBtn) {
+  settingsSystemBtn.addEventListener('click', () => {
+    if (window.setMailfluxTheme) window.setMailfluxTheme('system');
+    else {
+      try { localStorage.removeItem('mailflux-theme'); } catch (e) {}
+      const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    }
+    syncSettingsThemeButtons();
+  });
+}
 if (settingsLightBtn) {
   settingsLightBtn.addEventListener('click', () => {
     if (window.setMailfluxTheme) window.setMailfluxTheme('light');
@@ -3307,6 +3360,14 @@ if (btnRemoveAvatar) {
   if (menuBtn) menuBtn.addEventListener('click', openDrawer);
   if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
   if (backdrop) backdrop.addEventListener('click', closeDrawer);
+
+  // Bulletproof outside click/tap close anywhere outside the open drawer
+  document.addEventListener('click', (e) => {
+    if (!drawer || !drawer.classList.contains('open')) return;
+    if (drawer.contains(e.target)) return;
+    if (menuBtn && menuBtn.contains(e.target)) return;
+    closeDrawer();
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && drawer && drawer.classList.contains('open')) {

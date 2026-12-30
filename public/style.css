@@ -9366,6 +9366,7 @@ html[data-theme="dark"] .coveset-logo-dark {
 
   /* Slide-out Mobile Navigation Drawer */
   .mobile-nav-backdrop {
+    display: block !important;
     position: fixed !important;
     inset: 0 !important;
     background: rgba(0, 0, 0, 0.42) !important;
@@ -9570,10 +9571,9 @@ html[data-theme="dark"] .coveset-logo-dark {
     margin: 0 !important;
   }
 
+  /* Hide top-bar theme icon on mobile (auto-follows device theme; manual choice in Settings) */
   .mf-nav-theme-btn {
-    width: 36px !important;
-    height: 36px !important;
-    flex-shrink: 0 !important;
+    display: none !important;
   }
 
   .profile-container {

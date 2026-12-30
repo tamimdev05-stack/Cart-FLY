@@ -149,12 +149,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.38">
+  <link rel="stylesheet" href="/style.css?v=5.39">
   <script>
     (function() {
       try {
         var t = localStorage.getItem('mailflux-theme');
-        document.documentElement.dataset.theme = (t === 'dark') ? 'dark' : 'light';
+        if (t === 'dark' || t === 'light') {
+          document.documentElement.dataset.theme = t;
+        } else {
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
+        }
       } catch(e) {
         document.documentElement.dataset.theme = 'light';
       }
@@ -780,9 +785,10 @@
                 <div class="settings-row-between">
                   <div>
                     <div class="settings-row-title">Color theme</div>
-                    <div class="settings-row-desc">Saved automatically on this browser.</div>
+                    <div class="settings-row-desc">Follows your device theme by default, or pick Light or Dark.</div>
                   </div>
                   <div class="settings-theme-switch" role="group" aria-label="Color theme">
+                    <button type="button" id="settingsSystemBtn" class="settings-theme-opt">System</button>
                     <button type="button" id="settingsLightBtn" class="settings-theme-opt">Light</button>
                     <button type="button" id="settingsDarkBtn" class="settings-theme-opt">Dark</button>
                   </div>
@@ -1399,6 +1405,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.38"></script>
+  <script src="/app.js?v=5.39"></script>
 </body>
 </html>
