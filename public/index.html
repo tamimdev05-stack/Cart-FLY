@@ -196,7 +196,7 @@
         </button>
         <a class="mf-nav-brand" id="navBrandLink" href="/" aria-label="Coveset home">
           <img src="/logo-light.png?v=5.35" alt="Coveset" width="30" height="30" decoding="async" class="coveset-logo coveset-logo-light coveset-logo-nav" />
-          <img src="/logo-dark.png?v=5.35" alt="Coveset" width="30" height="30" decoding="async" class="coveset-logo coveset-logo-dark coveset-logo-nav" />
+          <img src="/logo-dark.png?v=5.35" alt="" aria-hidden="true" width="30" height="30" decoding="async" class="coveset-logo coveset-logo-dark coveset-logo-nav" />
           <span class="mf-brand-name">Coveset</span>
           <span class="mf-brand-caption">Workspace</span>
         </a>
@@ -240,7 +240,7 @@
           </button>
 
           <!-- FROSTED LIQUID GLASS PROFILE DROPDOWN -->
-          <div id="profileDropdown" class="profile-dropdown hidden">
+          <div id="profileDropdown" class="profile-dropdown hidden" data-nosnippet>
             <!-- 1. Header Identity & Quick Copy -->
             <div class="dropdown-user-card">
               <button type="button" id="dropdownAvatarBtn" class="dropdown-avatar-upload-btn" title="Upload profile photo" aria-label="Upload profile photo">
@@ -330,7 +330,7 @@
         <header class="mf-header">
           <a href="/" class="mf-brand" aria-label="Coveset home">
             <img src="/logo-light.png?v=5.35" alt="Coveset" width="38" height="38" decoding="async" class="coveset-logo coveset-logo-light coveset-logo-auth" />
-            <img src="/logo-dark.png?v=5.35" alt="Coveset" width="38" height="38" decoding="async" class="coveset-logo coveset-logo-dark coveset-logo-auth" />
+            <img src="/logo-dark.png?v=5.35" alt="" aria-hidden="true" width="38" height="38" decoding="async" class="coveset-logo coveset-logo-dark coveset-logo-auth" />
             <span class="mf-brand-name">Coveset</span>
             <span class="mf-brand-caption">Workspace</span>
           </a>
@@ -534,7 +534,7 @@
       </section>
 
       <!-- ACTIVE INBOX WORKSPACE (MAILFLUX WORKSPACE MINIMAL DESIGN) -->
-      <section id="inboxWorkspace" class="inbox-workspace mf-workspace hidden">
+      <section id="inboxWorkspace" class="inbox-workspace mf-workspace hidden" data-nosnippet>
         
         <!-- SIDEBAR -->
         <aside class="inbox-sidebar mf-sidebar">
@@ -688,7 +688,7 @@
         </section>
       </section>
       <!-- FULL-PAGE ACCOUNT SETTINGS VIEW (v5.31) -->
-      <section id="settingsView" class="settings-page hidden" aria-label="Account Settings">
+      <section id="settingsView" class="settings-page hidden" aria-label="Account Settings" data-nosnippet>
         <aside class="settings-nav-sidebar">
           <button type="button" id="settingsBackBtn" class="settings-back-btn">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -975,7 +975,7 @@
   </div>
 
   <!-- POPUP AUTH MODAL (APPLE LIQUID GLASS) -->
-  <div id="authModal" class="modal-overlay hidden">
+  <div id="authModal" class="modal-overlay hidden" data-nosnippet>
     <div class="modal-card glass-modal">
       <div class="modal-glow-top"></div>
       
@@ -1142,7 +1142,7 @@
   </div>
 
   <!-- POPUP COMPOSE MODAL (APPLE LIQUID GLASS) -->
-  <div id="composeModal" class="modal-overlay hidden">
+  <div id="composeModal" class="modal-overlay hidden" data-nosnippet>
     <div class="modal-card glass-modal compose-modal-card">
       <div class="modal-glow-top"></div>
       
@@ -1222,7 +1222,7 @@
   </div>
 
   <!-- PASSWORD RECOVERY MODAL -->
-  <div id="recoveryModal" class="modal-overlay hidden">
+  <div id="recoveryModal" class="modal-overlay hidden" data-nosnippet>
     <div class="modal-card glass-modal recovery-modal-card">
       <div class="modal-glow-top"></div>
 
@@ -1319,7 +1319,7 @@
   </div>
 
   <!-- SET RECOVERY EMAIL MODAL (APPLE LIQUID GLASS) -->
-  <div id="setRecoveryModal" class="modal-overlay hidden">
+  <div id="setRecoveryModal" class="modal-overlay hidden" data-nosnippet>
     <div class="modal-card glass-modal recovery-modal-card">
       <div class="modal-glow-top"></div>
 
@@ -1362,11 +1362,11 @@
 
   <!-- Mobile Navigation Drawer (Gmail-style slide-out menu for Inbox & Sent) -->
   <div id="mobileNavBackdrop" class="mobile-nav-backdrop" aria-hidden="true"></div>
-  <aside id="mobileNavDrawer" class="mobile-nav-drawer" aria-label="Mail folders" aria-hidden="true">
+  <aside id="mobileNavDrawer" class="mobile-nav-drawer" aria-label="Mail folders" aria-hidden="true" data-nosnippet>
     <div class="mobile-drawer-head">
       <div class="mobile-drawer-brand">
         <img src="/logo-light.png?v=5.35" alt="Coveset" width="28" height="28" decoding="async" class="coveset-logo coveset-logo-light" />
-        <img src="/logo-dark.png?v=5.35" alt="Coveset" width="28" height="28" decoding="async" class="coveset-logo coveset-logo-dark" />
+        <img src="/logo-dark.png?v=5.35" alt="" aria-hidden="true" width="28" height="28" decoding="async" class="coveset-logo coveset-logo-dark" />
         <span>Coveset</span>
       </div>
       <button type="button" id="mobileDrawerCloseBtn" class="mobile-drawer-close" aria-label="Close menu">
