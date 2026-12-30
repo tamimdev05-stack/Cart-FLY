@@ -32,7 +32,7 @@ Coveset uses a rolling 60-day retention policy. Each day, only individual messag
 Yes. Link any personal recovery email address in Security settings to reset your password using a 6-digit verification code.
 
 ### Can I still log in with my older mailflux.online or freelancingaid.online address?
-Yes. Existing mailboxes on `mailflux.online` and `freelancingaid.online` continue to work. Simply enter your full email address when signing in. Older web URLs redirect with HTTP 301 to `https://coveset.com/`.
+Yes. Existing mailboxes on `mailflux.online` and `freelancingaid.online` continue to work for login and email. Simply enter your full email address when signing in. `mailflux.online` web pages redirect with HTTP 301 to `https://coveset.com/`, while `freelancingaid.online` remains a separate active site.
 
 ## Links & Legal
 - Home: https://coveset.com/

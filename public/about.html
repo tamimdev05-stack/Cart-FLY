@@ -36,9 +36,7 @@
     }
   }
   </script>
-  <script>
-    (function(){try{var t=localStorage.getItem('mailflux-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;}else{document.documentElement.dataset.theme=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}}catch(e){document.documentElement.dataset.theme='light';}})();
-  </script>
+  <script src="/boot.js?v=5.42"></script>
 </head>
 <body>
   <div class="info-shell">
@@ -110,12 +108,6 @@
       </nav>
     </footer>
   </div>
-  <script>
-    document.getElementById('themeToggle').addEventListener('click', function() {
-      var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
-      try { localStorage.setItem('mailflux-theme', next); } catch(e) {}
-    });
-  </script>
+  <script src="/info.js?v=5.42"></script>
 </body>
 </html>

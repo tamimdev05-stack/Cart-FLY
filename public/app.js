@@ -794,6 +794,8 @@ async function createAccount(username, domain, password, recoveryEmail = '', con
   const payload = { username, domain, password, recoveryEmail };
   if (confirmPassword !== undefined) payload.confirmPassword = confirmPassword;
   if (fullName && fullName.trim()) payload.fullName = fullName.trim();
+  const hpEl = document.getElementById('mfWebsite');
+  if (hpEl && hpEl.value) payload.website = hpEl.value;
   const res = await fetch('/api/create-account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2215,17 +2217,18 @@ function sanitizeEmailHtml(rawHtml) {
       const attrs = Array.from(el.attributes);
       for (const attr of attrs) {
         const name = attr.name.toLowerCase();
-        const val = (attr.value || '').trim().toLowerCase();
+        const rawVal = attr.value || '';
+        const cleanedVal = rawVal.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
         if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction' || name === 'xlink:href') {
           el.removeAttribute(attr.name);
           continue;
         }
         if ((name === 'href' || name === 'src' || name === 'background' || name === 'action') &&
-            (val.startsWith('javascript:') || val.startsWith('vbscript:') || val.startsWith('data:text/html'))) {
+            (cleanedVal.startsWith('javascript:') || cleanedVal.startsWith('vbscript:') || cleanedVal.startsWith('data:text/html') || cleanedVal.startsWith('data:image/svg+xml'))) {
           el.removeAttribute(attr.name);
           continue;
         }
-        if (name === 'style' && /(expression\s*\(|javascript:|vbscript:|behavior\s*:|@import)/i.test(val)) {
+        if (name === 'style' && /(expression\s*\(|javascript:|vbscript:|behavior\s*:|@import|position\s*:\s*fixed)/i.test(rawVal)) {
           el.removeAttribute(attr.name);
         }
       }
@@ -2236,8 +2239,8 @@ function sanitizeEmailHtml(rawHtml) {
     });
 
     const headStyles = Array.from(doc.querySelectorAll('style'))
-      .map((s) => s.textContent || '')
-      .filter((css) => !/(expression\s*\(|javascript:|@import)/i.test(css))
+      .map((s) => (s.textContent || '').replace(/<\/?style/gi, ''))
+      .filter((css) => !/(expression\s*\(|javascript:|vbscript:|@import|position\s*:\s*fixed)/i.test(css))
       .join('\n');
     const safeBody = doc.body ? doc.body.innerHTML : '';
     return { safeBody, headStyles };
@@ -3581,5 +3584,20 @@ if (btnRemoveAvatar) {
 
     sidebarEl.addEventListener('touchend', endPull, { passive: true });
     sidebarEl.addEventListener('touchcancel', endPull, { passive: true });
+  }
+
+  // Below-the-fold SEO CTA button (moved out of inline script for strict CSP)
+  const seoCreateBtn = document.getElementById('mfSeoCreateBtn');
+  if (seoCreateBtn) {
+    seoCreateBtn.addEventListener('click', () => {
+      const switchBtn = document.getElementById('mfSwitchBtn');
+      const nameField = document.getElementById('mfNameField');
+      if (nameField && nameField.hidden && switchBtn) switchBtn.click();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => {
+        const target = document.getElementById('mfName') || document.getElementById('mfEmail');
+        if (target) target.focus({ preventScroll: true });
+      }, 260);
+    });
   }
 })();
