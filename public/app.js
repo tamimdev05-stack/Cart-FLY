@@ -819,13 +819,16 @@ function renderActiveSession() {
   const shortHandle = getShortName(currentAccount.address);
   const initial = shortHandle.charAt(0).toUpperCase();
 
-  // Navbar Profile Button
+  // Navbar Profile Button (shows photo if uploaded, else initial letter)
   renderProfileAvatars();
   if (navUsername) {
-    navUsername.textContent = shortHandle;
-    if (currentAccount.fullName) {
-      navUsername.title = `${currentAccount.fullName} (${currentAccount.address})`;
-    }
+    const displayLabel = currentAccount.fullName
+      ? currentAccount.fullName.split(/\s+/)[0]
+      : shortHandle;
+    navUsername.textContent = displayLabel;
+    navUsername.title = currentAccount.fullName
+      ? `${currentAccount.fullName} (${currentAccount.address})`
+      : currentAccount.address;
   }
   if (profileContainer) profileContainer.classList.remove('hidden');
   if (loggedOutButtons) loggedOutButtons.classList.add('hidden');
@@ -2479,22 +2482,22 @@ const btnRemoveAvatar = document.getElementById('btnRemoveAvatar');
 
 function renderProfileAvatars() {
   if (!currentAccount) return;
-  const humanIconNav = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
-  const humanIconDrop = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
+  const displayName = currentAccount.fullName || getShortName(currentAccount.address) || 'U';
+  const initial = (displayName.replace(/[^a-zA-Z0-9]/g, '').charAt(0) || 'U').toUpperCase();
   const url = currentAccount.avatarUrl || '';
 
   if (navAvatar) {
     if (url) {
       navAvatar.innerHTML = `<img src="${escapeHtml(url)}" alt="Profile photo" />`;
     } else {
-      navAvatar.innerHTML = humanIconNav;
+      navAvatar.textContent = initial;
     }
   }
   if (dropdownAvatarContent) {
     if (url) {
       dropdownAvatarContent.innerHTML = `<img src="${escapeHtml(url)}" alt="Profile photo" />`;
     } else {
-      dropdownAvatarContent.innerHTML = humanIconDrop;
+      dropdownAvatarContent.textContent = initial;
     }
   }
   if (btnUploadAvatar) {

@@ -8078,3 +8078,82 @@ html[data-theme="dark"] .modal-card .modal-domain-select {
 .profile-dropdown {
   width: 332px !important;
 }
+
+
+/* ==========================================================================
+   NAVBAR ACCOUNT PILL WITH AVATAR CIRCLE + NAME (v5.26)
+   ========================================================================== */
+
+.profile-avatar-btn.mf-account-pill {
+  height: 40px !important;
+  padding: 4px 12px 4px 4px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--mf-line) !important;
+  background: var(--mf-surface) !important;
+  color: var(--mf-ink) !important;
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+.profile-avatar-btn.mf-account-pill:hover {
+  background: var(--mf-hover) !important;
+  border-color: var(--mf-line-strong) !important;
+}
+
+.profile-avatar-btn.mf-account-pill .profile-user-icon {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  border-radius: 50% !important;
+  background: var(--mf-hover) !important;
+  color: var(--mf-ink) !important;
+  display: grid !important;
+  place-items: center !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+}
+
+.profile-avatar-btn.mf-account-pill:hover .profile-user-icon {
+  background: var(--mf-surface) !important;
+}
+
+.profile-avatar-btn.mf-account-pill .profile-user-icon img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+  border-radius: 50% !important;
+}
+
+.profile-avatar-btn.mf-account-pill .profile-username {
+  display: inline-block !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: var(--mf-ink) !important;
+  max-width: 130px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.profile-avatar-btn.mf-account-pill .chevron-icon {
+  color: var(--mf-muted) !important;
+  flex-shrink: 0 !important;
+}
+
+@media (max-width: 600px) {
+  .profile-avatar-btn.mf-account-pill {
+    padding: 4px !important;
+    gap: 0 !important;
+  }
+  .profile-avatar-btn.mf-account-pill .profile-username,
+  .profile-avatar-btn.mf-account-pill .chevron-icon {
+    display: none !important;
+  }
+}

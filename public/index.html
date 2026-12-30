@@ -57,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5.25">
+  <link rel="stylesheet" href="style.css?v=5.26">
   <script>
     (function() {
       try {
@@ -120,16 +120,14 @@
           <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20.5 15A9 9 0 0 1 9 3.5a9 9 0 1 0 11.5 11.5z"/></svg>
         </button>
 
-        <!-- Logged In Profile Avatar Button (Photo or Human Icon only — no name) -->
+        <!-- Logged In Profile Avatar Pill (Matches Mailflux Workspace spec) -->
         <div id="profileContainer" class="profile-container hidden">
-          <button id="profileBtn" class="profile-avatar-btn mf-avatar-only-btn" aria-expanded="false" title="Account settings" aria-label="Account settings">
-            <span class="profile-user-icon" id="navAvatar" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                <circle cx="12" cy="7" r="4"></circle>
-              </svg>
-            </span>
-            <span class="profile-username" id="navUsername" style="display:none !important;"></span>
+          <button id="profileBtn" class="profile-avatar-btn mf-account-pill" aria-expanded="false" title="Account settings" aria-label="Account settings">
+            <span class="profile-user-icon" id="navAvatar" aria-hidden="true">U</span>
+            <span class="profile-username" id="navUsername">User</span>
+            <svg class="chevron-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
           </button>
 
           <!-- FROSTED LIQUID GLASS PROFILE DROPDOWN -->
@@ -890,6 +888,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=5.25"></script>
+  <script src="app.js?v=5.26"></script>
 </body>
 </html>
