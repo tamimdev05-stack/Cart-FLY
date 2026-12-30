@@ -384,6 +384,26 @@ function setupEventHandlers() {
     });
   }
 
+  // Empty-state Quick Compose Button
+  const btnQuickCompose = document.getElementById('btnQuickCompose');
+  if (btnQuickCompose && btnOpenCompose) {
+    btnQuickCompose.addEventListener('click', () => btnOpenCompose.click());
+  }
+
+  // Navbar Theme Toggle Button (synced with Auth View)
+  const navThemeBtn = document.getElementById('navThemeBtn');
+  if (navThemeBtn) {
+    navThemeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      if (window.setMailfluxTheme) {
+        window.setMailfluxTheme(next);
+      } else {
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('mailflux-theme', next); } catch (e) {}
+      }
+    });
+  }
+
   // Top Navbar Search Filter
   if (topSearchInput) {
     topSearchInput.addEventListener('input', () => {
@@ -821,6 +841,7 @@ function renderActiveSession() {
   if (mandatoryAuthView) mandatoryAuthView.classList.add('hidden');
   if (inboxWorkspace) inboxWorkspace.classList.remove('hidden');
   if (navSearchContainer) navSearchContainer.classList.remove('hidden');
+  document.title = `${shortHandle} — Mailflux Workspace`;
 
   renderRecentAccounts();
 
@@ -996,6 +1017,7 @@ function setupLandingUserAuth() {
 
   if (lightBtn) lightBtn.addEventListener('click', () => applyTheme('light'));
   if (darkBtn) darkBtn.addEventListener('click', () => applyTheme('dark'));
+  window.setMailfluxTheme = applyTheme;
 
   function showNotice(text, type = 'error') {
     if (!notice) return;
@@ -1497,9 +1519,9 @@ function renderMessageDetails(msg) {
   const initial = (fromLabel.replace(/[^a-zA-Z0-9]/g, '').charAt(0) || 'M').toUpperCase();
   const avColor = getAvatarColor(msg.from?.address || fromLabel);
   senderAvatar.textContent = initial;
-  senderAvatar.style.background = avColor.bg;
-  senderAvatar.style.color = avColor.fg;
-  senderAvatar.style.borderColor = avColor.border;
+  senderAvatar.style.background = '';
+  senderAvatar.style.color = '';
+  senderAvatar.style.borderColor = '';
   recipientAddress.textContent = msg.to?.map(t => t.address).join(', ') || (currentAccount ? currentAccount.address : '');
   messageDate.textContent = msg.createdAt ? new Date(msg.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
@@ -1635,6 +1657,11 @@ function renderMessagesList(filterText = '') {
     }
   }
 
+  const mfFolderTitle = document.getElementById('mfFolderTitle');
+  const mfFolderCount = document.getElementById('mfFolderCount');
+  if (mfFolderTitle) mfFolderTitle.textContent = currentFolder === 'sent' ? 'Sent' : 'Inbox';
+  if (mfFolderCount) mfFolderCount.textContent = filtered.length;
+
   if (filtered.length === 0) {
     const isSent = currentFolder === 'sent';
     messagesContainer.innerHTML = `
@@ -1667,7 +1694,7 @@ function renderMessagesList(filterText = '') {
     const timeStr = formatHumanTime(msg.createdAt);
 
     card.innerHTML = `
-      <div class="msg-avatar-pill${isSent ? ' sent-avatar' : ''}" style="background:${avColor.bg};color:${avColor.fg};border-color:${avColor.border};">${initial}</div>
+      <div class="msg-avatar-pill${isSent ? ' sent-avatar' : ''}">${initial}</div>
       <div class="msg-item-details">
         <div class="msg-row-top">
           <span class="msg-from-name" title="${escapeHtml(contactName)}">${escapeHtml(contactName)}</span>
