@@ -976,7 +976,7 @@ export default {
           return jsonResponse({ success: false, error: 'Invalid JSON request body' }, 400);
         }
 
-        const { username, domain, password, confirmPassword, recoveryEmail } = body;
+        const { username, domain, password, confirmPassword, recoveryEmail, fullName } = body;
         if (!username || typeof username !== 'string' || !username.trim()) {
           return jsonResponse({ success: false, error: 'Username is required. Random email creation is disabled.' }, 400);
         }
@@ -1040,9 +1040,16 @@ export default {
 
         const passHash = await hashPassword(password.trim());
 
+        let cleanFullName = null;
+        if (fullName && typeof fullName === 'string') {
+          const trimmedName = fullName.replace(/[\r\n\t<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+          if (trimmedName) cleanFullName = trimmedName;
+        }
+
         const accountRecord = {
           id: address,
           address,
+          fullName: cleanFullName,
           passwordHash: passHash,
           recoveryEmail: cleanRecovery || null,
           createdIp: request.headers.get('cf-connecting-ip') || 'unknown',
@@ -1060,6 +1067,7 @@ export default {
           account: {
             id: address,
             address,
+            fullName: accountRecord.fullName || null,
             password: password.trim(),
             token,
             recoveryEmail: accountRecord.recoveryEmail,
@@ -1112,6 +1120,7 @@ export default {
           account: {
             id: cleanAddress,
             address: cleanAddress,
+            fullName: currentAcc ? (currentAcc.fullName || null) : null,
             password: password.trim(),
             token,
             recoveryEmail: currentAcc ? (currentAcc.recoveryEmail || null) : null,

@@ -150,13 +150,52 @@ const sidebarStorageWidget = document.getElementById('sidebarStorageWidget');
 const storageUsedText = document.getElementById('storageUsedText');
 const storageProgressBar = document.getElementById('storageProgressBar');
 
+// Session storage helpers (honors "Remember me")
+let sessionRememberMe = true;
+
+function getSavedAccountRaw() {
+  try {
+    const fromLocal = localStorage.getItem('mailtm_current_account');
+    if (fromLocal) {
+      sessionRememberMe = true;
+      return fromLocal;
+    }
+    const fromSession = sessionStorage.getItem('mailtm_current_account');
+    if (fromSession) {
+      sessionRememberMe = false;
+      return fromSession;
+    }
+  } catch (e) {}
+  return null;
+}
+
+function persistCurrentAccount(account, rememberOverride) {
+  const shouldRemember = typeof rememberOverride === 'boolean' ? rememberOverride : sessionRememberMe;
+  sessionRememberMe = shouldRemember;
+  try {
+    const serialized = JSON.stringify(account);
+    if (shouldRemember) {
+      localStorage.setItem('mailtm_current_account', serialized);
+      sessionStorage.removeItem('mailtm_current_account');
+    } else {
+      sessionStorage.setItem('mailtm_current_account', serialized);
+      localStorage.removeItem('mailtm_current_account');
+    }
+  } catch (e) {}
+}
+
+function clearSavedAccount() {
+  try { localStorage.removeItem('mailtm_current_account'); } catch (e) {}
+  try { sessionStorage.removeItem('mailtm_current_account'); } catch (e) {}
+}
+
 // Initialization
 window.addEventListener('DOMContentLoaded', () => {
   purgeExpiredLocalMails();
   setupEventHandlers();
 
   // Instant session restore: 0ms delay, zero flash of login screen
-  const saved = localStorage.getItem('mailtm_current_account');
+  const saved = getSavedAccountRaw();
   if (saved) {
     try {
       const parsed = JSON.parse(saved);
@@ -700,9 +739,10 @@ async function loadDomains(forceFresh = false) {
   }
 }
 
-async function createAccount(username, domain, password, recoveryEmail = '', confirmPassword = undefined) {
+async function createAccount(username, domain, password, recoveryEmail = '', confirmPassword = undefined, fullName = '') {
   const payload = { username, domain, password, recoveryEmail };
   if (confirmPassword !== undefined) payload.confirmPassword = confirmPassword;
+  if (fullName && fullName.trim()) payload.fullName = fullName.trim();
   const res = await fetch('/api/create-account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -739,7 +779,7 @@ async function loginAccount(address, password) {
 }
 
 function renderActiveSession() {
-  localStorage.setItem('mailtm_current_account', JSON.stringify(currentAccount));
+  persistCurrentAccount(currentAccount);
   document.documentElement.classList.add('has-session');
 
   const shortHandle = getShortName(currentAccount.address);
@@ -747,7 +787,12 @@ function renderActiveSession() {
 
   // Navbar Profile Button
   if (navAvatar) navAvatar.textContent = initial;
-  if (navUsername) navUsername.textContent = shortHandle;
+  if (navUsername) {
+    navUsername.textContent = shortHandle;
+    if (currentAccount.fullName) {
+      navUsername.title = `${currentAccount.fullName} (${currentAccount.address})`;
+    }
+  }
   if (profileContainer) profileContainer.classList.remove('hidden');
   if (loggedOutButtons) loggedOutButtons.classList.add('hidden');
 
@@ -834,9 +879,7 @@ function renderLoggedOutView() {
   currentFolder = 'inbox';
   isPassRevealed = false;
 
-  try {
-    localStorage.removeItem('mailtm_current_account');
-  } catch (e) {}
+  clearSavedAccount();
 
   toggleProfileDropdown(false);
   if (authModal) authModal.classList.add('hidden');
@@ -879,361 +922,347 @@ function renderLoggedOutView() {
 }
 
 function signOut() {
-  try {
-    localStorage.removeItem('mailtm_current_account');
-  } catch (e) {}
+  clearSavedAccount();
+  sessionRememberMe = true;
   renderLoggedOutView();
   if (location.hash !== '#signin') {
     history.replaceState(null, '', '#signin');
   }
-  if (siPass) siPass.value = '';
+  const mfPw = document.getElementById('mfPassword');
+  if (mfPw) mfPw.value = '';
+  const mfCpw = document.getElementById('mfConfirmPassword');
+  if (mfCpw) mfCpw.value = '';
   showToast('Signed out of MailFlux');
 }
 
 function setupLandingUserAuth() {
-  const $ = (s, r) => (r || document).querySelector(s);
-  const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
+  const $ = (id) => document.getElementById(id);
 
-  const eyeOn = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
-  const eyeOff = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6C3.6 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.4 4.5-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  const eyeOn = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const eyeOff = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6C3.6 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.4 4.5-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 
-  const tabs = $('.tabs');
-  const forms = { signin: $('#f-signin'), create: $('#f-create') };
-  const titles = { signin: 'Sign in', create: 'Create account' };
+  const lightBtn = $('mfLightBtn');
+  const darkBtn = $('mfDarkBtn');
+  const heading = $('mfHeading');
+  const intro = $('mfIntro');
+  const form = $('mfAccountForm');
+  const nameField = $('mfNameField');
+  const nameInput = $('mfName');
+  const emailField = $('mfEmailField');
+  const emailInput = $('mfEmail');
+  const domainSuffix = $('mfDomainSuffix');
+  const passwordField = $('mfPasswordField');
+  const passwordInput = $('mfPassword');
+  const showPasswordBtn = $('mfShowPassword');
+  const confirmField = $('mfConfirmField');
+  const confirmInput = $('mfConfirmPassword');
+  const showConfirmBtn = $('mfShowConfirm');
+  const loginOptions = $('mfLoginOptions');
+  const rememberInput = $('mfRemember');
+  const forgotBtn = $('mfForgotBtn');
+  const signupOptions = $('mfSignupOptions');
+  const agreeInput = $('mfAgree');
+  const submitBtn = $('mfSubmitBtn');
+  const submitLabel = $('mfSubmitLabel');
+  const switchPrompt = $('mfSwitchPrompt');
+  const switchBtn = $('mfSwitchBtn');
+  const notice = $('mfNotice');
 
-  window.showLandingTab = function(v) {
-    if (!tabs || !forms.signin || !forms.create) return;
-    if (!forms[v]) v = 'signin';
-    tabs.dataset.view = v;
-    ['signin', 'create'].forEach(k => {
-      if (forms[k]) forms[k].hidden = (k !== v);
-      const btn = $('#t-' + k);
-      if (btn) {
-        btn.setAttribute('aria-selected', k === v);
-        btn.tabIndex = k === v ? 0 : -1;
-      }
+  if (!form || !emailInput || !passwordInput) return;
+
+  let mode = 'login'; // 'login' | 'signup'
+
+  function applyTheme(t) {
+    const next = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    if (lightBtn) {
+      lightBtn.classList.toggle('active', next === 'light');
+      lightBtn.setAttribute('aria-pressed', String(next === 'light'));
+    }
+    if (darkBtn) {
+      darkBtn.classList.toggle('active', next === 'dark');
+      darkBtn.setAttribute('aria-pressed', String(next === 'dark'));
+    }
+    try {
+      localStorage.setItem('mailflux-theme', next);
+    } catch (e) {}
+  }
+
+  let initialTheme = 'light';
+  try {
+    initialTheme = localStorage.getItem('mailflux-theme') === 'dark' ? 'dark' : 'light';
+  } catch (e) {}
+  applyTheme(initialTheme);
+
+  if (lightBtn) lightBtn.addEventListener('click', () => applyTheme('light'));
+  if (darkBtn) darkBtn.addEventListener('click', () => applyTheme('dark'));
+
+  function showNotice(text, type = 'error') {
+    if (!notice) return;
+    notice.textContent = text;
+    notice.className = 'mf-notice' + (type ? ` is-${type}` : '');
+    notice.hidden = false;
+  }
+
+  function clearNotice() {
+    if (!notice) return;
+    notice.hidden = true;
+    notice.textContent = '';
+    notice.className = 'mf-notice';
+  }
+
+  function clearErrors() {
+    [nameField, emailField, passwordField, confirmField].forEach(el => {
+      if (el) el.classList.remove('is-error');
     });
-    document.title = 'MailFlux – ' + titles[v];
-  };
+    clearNotice();
+  }
 
-  function route() {
-    const hash = (location.hash || '').replace('#', '');
-    if (hash === 'create' || hash === 'signin') {
-      window.showLandingTab(hash);
+  function updateEmailSuffixVisibility() {
+    if (!domainSuffix) return;
+    const raw = emailInput.value || '';
+    // On login mode, hide "@mailflux.online" if user enters a full email (supports legacy @freelancingaid.online)
+    if (mode === 'login' && raw.includes('@')) {
+      domainSuffix.classList.add('is-hidden');
+    } else {
+      domainSuffix.classList.remove('is-hidden');
     }
   }
-  window.addEventListener('hashchange', route);
-  route();
 
-  $$('.tabs button').forEach(b => {
-    b.addEventListener('click', () => {
-      location.hash = b.id.replace('t-', '');
+  function setMode(nextMode) {
+    mode = nextMode === 'signup' || nextMode === 'create' ? 'signup' : 'login';
+    const isSignup = mode === 'signup';
+
+    clearErrors();
+    if (heading) heading.textContent = isSignup ? 'Create account' : 'Welcome back';
+    if (intro) intro.textContent = isSignup ? 'Set up your Mailflux account.' : 'Log in to your Mailflux account.';
+    if (nameField) nameField.hidden = !isSignup;
+    if (confirmField) confirmField.hidden = !isSignup;
+    if (loginOptions) loginOptions.hidden = isSignup;
+    if (signupOptions) signupOptions.hidden = !isSignup;
+    if (submitLabel) submitLabel.textContent = isSignup ? 'Create account' : 'Log in';
+    if (switchPrompt) switchPrompt.textContent = isSignup ? 'Already have an account?' : 'New to Mailflux?';
+    if (switchBtn) switchBtn.textContent = isSignup ? 'Log in' : 'Create an account';
+
+    emailInput.placeholder = 'yourname';
+    passwordInput.type = 'password';
+    passwordInput.autocomplete = isSignup ? 'new-password' : 'current-password';
+    if (showPasswordBtn) {
+      showPasswordBtn.innerHTML = eyeOn;
+      showPasswordBtn.setAttribute('aria-pressed', 'false');
+      showPasswordBtn.setAttribute('aria-label', 'Show password');
+    }
+    if (confirmInput) {
+      confirmInput.type = 'password';
+      if (!isSignup) confirmInput.value = '';
+    }
+    if (showConfirmBtn) {
+      showConfirmBtn.innerHTML = eyeOn;
+      showConfirmBtn.setAttribute('aria-pressed', 'false');
+      showConfirmBtn.setAttribute('aria-label', 'Show confirm password');
+    }
+
+    if (isSignup) {
+      // Strip anything after @ when switching into signup mode
+      if (emailInput.value.includes('@')) {
+        emailInput.value = emailInput.value.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '');
+      }
+      if (agreeInput) agreeInput.checked = false;
+    }
+
+    updateEmailSuffixVisibility();
+    document.title = isSignup ? 'Mailflux — Create account' : 'Mailflux — Log in';
+  }
+
+  window.showLandingTab = function(tab) {
+    setMode(tab === 'create' || tab === 'signup' ? 'signup' : 'login');
+  };
+
+  function syncRoute() {
+    const hash = (location.hash || '').replace('#', '').toLowerCase();
+    if (hash === 'create' || hash === 'signup') {
+      setMode('signup');
+    } else if (hash === 'signin' || hash === 'login' || !hash) {
+      setMode('login');
+    }
+  }
+  window.addEventListener('hashchange', syncRoute);
+  syncRoute();
+
+  if (switchBtn) {
+    switchBtn.addEventListener('click', () => {
+      const next = mode === 'signup' ? 'login' : 'signup';
+      location.hash = next === 'signup' ? 'create' : 'signin';
+      setMode(next);
+    });
+  }
+
+  // Toggle password eye buttons
+  function bindEyeToggle(btn, input, showLabel, hideLabel) {
+    if (!btn || !input) return;
+    btn.addEventListener('click', () => {
+      const reveal = input.type === 'password';
+      input.type = reveal ? 'text' : 'password';
+      btn.innerHTML = reveal ? eyeOff : eyeOn;
+      btn.setAttribute('aria-pressed', String(reveal));
+      btn.setAttribute('aria-label', reveal ? hideLabel : showLabel);
+    });
+  }
+  bindEyeToggle(showPasswordBtn, passwordInput, 'Show password', 'Hide password');
+  bindEyeToggle(showConfirmBtn, confirmInput, 'Show confirm password', 'Hide confirm password');
+
+  // Clear field errors on input
+  [nameInput, emailInput, passwordInput, confirmInput].forEach(el => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      const wrapField = el.closest('.mf-field');
+      if (wrapField) wrapField.classList.remove('is-error');
+      clearNotice();
     });
   });
 
-  if (tabs) {
-    tabs.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        const n = tabs.dataset.view === 'signin' ? 'create' : 'signin';
-        location.hash = n;
-        const targetBtn = $('#t-' + n);
-        if (targetBtn) targetBtn.focus();
-      }
-    });
+  if (agreeInput) {
+    agreeInput.addEventListener('change', clearNotice);
   }
 
-  // Password visibility toggles
-  $$('.eye').forEach(b => {
-    b.innerHTML = eyeOn;
-    b.addEventListener('click', () => {
-      const i = b.parentNode.querySelector('input');
-      if (!i) return;
-      const isPass = i.type === 'password';
-      i.type = isPass ? 'text' : 'password';
-      b.innerHTML = isPass ? eyeOff : eyeOn;
-      b.setAttribute('aria-pressed', isPass);
-      b.setAttribute('aria-label', isPass ? 'Hide password' : 'Show password');
-    });
+  emailInput.addEventListener('input', () => {
+    if (mode === 'signup') {
+      const cleaned = emailInput.value.replace(/[^a-zA-Z0-9._-]/g, '');
+      if (cleaned !== emailInput.value) {
+        emailInput.value = cleaned;
+      }
+    }
+    updateEmailSuffixVisibility();
   });
 
-  // Validation helpers
-  window.failField = function(input, text) {
-    if (!input) return false;
-    const f = input.closest('.field');
-    if (!f) return false;
-    f.classList.add('bad');
-    const bx = f.querySelector('.box');
-    if (bx) bx.classList.add('err');
-    const msg = f.querySelector('.msg');
-    if (msg) msg.textContent = text;
-    return false;
-  };
-
-  window.clearField = function(input) {
-    if (!input) return;
-    const f = input.closest('.field');
-    if (!f) return;
-    f.classList.remove('bad');
-    $$('.box', f).forEach(b => b.classList.remove('err'));
-  };
-
-  $$('input').forEach(i => {
-    i.addEventListener('input', () => window.clearField(i));
-  });
-
-  // Custom domain dropdown
-  const dom = $('#dom');
-  if (dom) {
-    const btn = $('button', dom);
-    const menu = $('.menu', dom);
-
-    function setOpen(o) {
-      dom.classList.toggle('open', o);
-      const parentField = dom.closest('.field');
-      if (parentField) parentField.style.zIndex = o ? '1000' : '';
-      if (btn) btn.setAttribute('aria-expanded', o);
-      if (o) {
-        const opts = $$('li', menu);
-        const cur = opts.findIndex(x => x.getAttribute('aria-selected') === 'true');
-        opts.forEach((x, i) => x.classList.toggle('act', i === cur));
-      }
-    }
-
-    if (btn) {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen(!dom.classList.contains('open'));
-      });
-    }
-
-    function selectDomain(val) {
-      if (!val) return;
-      const domVal = $('#dom-val');
-      if (domVal) domVal.textContent = val;
-      currentActiveDomain = val;
-      if (modalRegDomainSelect) modalRegDomainSelect.value = val;
-
-      $$('li', menu).forEach(x => {
-        const itemVal = x.dataset.v || x.textContent.trim();
-        const isSel = (itemVal === val);
-        x.setAttribute('aria-selected', isSel ? 'true' : 'false');
-        x.classList.toggle('act', isSel);
-      });
-
-      setOpen(false);
-      updatePreview();
-      if (btn) btn.focus();
-    }
-
-    // Attach event listeners to initial menu items as well as delegated menu clicks
-    if (menu) {
-      menu.addEventListener('mousedown', (e) => {
-        const li = e.target.closest('li[role="option"]');
-        if (!li) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const val = li.dataset.v || li.textContent.trim();
-        selectDomain(val);
-      });
-
-      menu.addEventListener('click', (e) => {
-        const li = e.target.closest('li[role="option"]');
-        if (!li) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const val = li.dataset.v || li.textContent.trim();
-        selectDomain(val);
-      });
-    }
-
-    document.addEventListener('click', (e) => {
-      if (!dom.contains(e.target)) setOpen(false);
-    });
-
-    window.refreshLandingDomainOptions = function(domains, activeDomain) {
-      if (!menu) return;
-      menu.innerHTML = '';
-      domains.forEach((d, idx) => {
-        const li = document.createElement('li');
-        li.setAttribute('role', 'option');
-        li.dataset.v = d.domain;
-        const isSel = (d.domain === activeDomain) || (idx === 0 && !activeDomain);
-        li.setAttribute('aria-selected', isSel ? 'true' : 'false');
-        li.textContent = d.domain;
-        if (isSel) {
-          const domVal = $('#dom-val');
-          if (domVal) domVal.textContent = d.domain;
-        }
-        menu.appendChild(li);
-      });
-    };
-  }
-
-  const user = $('#cr-user');
-  function updatePreview() {
-    if (!user) return;
-    const u = user.value.trim().toLowerCase() || 'username';
-    const domVal = $('#dom-val');
-    const domText = domVal ? domVal.textContent : 'mailflux.online';
-    const prev = $('#preview');
-    if (prev) {
-      prev.innerHTML = 'Your address: <em></em>';
-      const em = prev.querySelector('em');
-      if (em) em.textContent = u + '@' + domText;
-    }
-  }
-
-  if (user) {
-    user.addEventListener('input', () => {
-      user.value = user.value.replace(/[^a-zA-Z0-9._-]/g, '');
-      updatePreview();
-    });
-  }
-
-  // Password strength meter
-  const cp = $('#cr-pass');
-  if (cp) {
-    const bars = $$('.meter i');
-    const cols = ['#ff6b81', '#ffb454', '#7c9bff', '#34d399'];
-    const words = ['Too short', 'Weak', 'Okay', 'Strong'];
-    cp.addEventListener('input', () => {
-      const v = cp.value;
-      let s = 0;
-      if (v.length >= 6) s++;
-      if (v.length >= 10) s++;
-      if (/[A-Z]/.test(v) && /[a-z]/.test(v) && /\d/.test(v)) s++;
-      if (/[^A-Za-z0-9]/.test(v) && v.length >= 8) s++;
-      s = v ? Math.max(s, 1) : 0;
-      bars.forEach((b, i) => {
-        b.style.background = i < s ? cols[s - 1] : '';
-      });
-      const strength = $('#strength');
-      if (strength) {
-        strength.textContent = v 
-          ? (v.length < 6 ? words[0] : words[s - 1]) + (v.length < 6 ? ' – use at least 6 characters.' : ' password.')
-          : 'Use 6+ characters. Add numbers and symbols for a stronger password.';
-      }
-    });
-  }
-
-  // Forgot password handler
-  const siForgot = $('#si-forgot');
-  if (siForgot) {
-    siForgot.addEventListener('click', (e) => {
-      e.preventDefault();
-      const prefill = $('#si-email') ? $('#si-email').value : '';
+  // Forgot password -> open real 6-digit OTP recovery modal
+  if (forgotBtn) {
+    forgotBtn.addEventListener('click', () => {
+      const rawEmail = (emailInput.value || '').trim();
+      const prefill = rawEmail
+        ? (rawEmail.includes('@') ? rawEmail : `${rawEmail.toLowerCase()}@mailflux.online`)
+        : '';
       openRecoveryModal(prefill);
     });
   }
 
-  // Swap links ("Create one" / "Sign in")
-  $$('.swap a').forEach(a => {
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      const target = (a.getAttribute('href') || '').replace('#', '');
-      location.hash = target;
-      window.showLandingTab(target);
-    });
+  // Submit handler (real backend API)
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearErrors();
+
+    const rawUser = (emailInput.value || '').trim();
+    const pass = passwordInput.value;
+
+    if (mode === 'login') {
+      if (!rawUser) {
+        if (emailField) emailField.classList.add('is-error');
+        showNotice('Please enter your email address or username.');
+        emailInput.focus();
+        return;
+      }
+
+      const fullEmail = rawUser.includes('@')
+        ? rawUser.toLowerCase()
+        : `${rawUser.toLowerCase()}@mailflux.online`;
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fullEmail)) {
+        if (emailField) emailField.classList.add('is-error');
+        showNotice('Enter a valid username or email address.');
+        emailInput.focus();
+        return;
+      }
+
+      if (!pass) {
+        if (passwordField) passwordField.classList.add('is-error');
+        showNotice('Please enter your password.');
+        passwordInput.focus();
+        return;
+      }
+
+      sessionRememberMe = rememberInput ? !!rememberInput.checked : true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.classList.add('is-loading');
+      }
+      if (submitLabel) submitLabel.textContent = 'Logging in...';
+
+      try {
+        await loginAccount(fullEmail, pass.trim());
+      } catch (err) {
+        if (passwordField) passwordField.classList.add('is-error');
+        showNotice(err.message || 'Invalid email or password.');
+        passwordInput.focus();
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.classList.remove('is-loading');
+        }
+        if (submitLabel) submitLabel.textContent = mode === 'signup' ? 'Create account' : 'Log in';
+      }
+      return;
+    }
+
+    // Signup validation
+    const fullName = nameInput ? nameInput.value.trim() : '';
+    const cleanUser = rawUser.toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    const confirmPass = confirmInput ? confirmInput.value : '';
+
+    if (nameInput && !fullName) {
+      if (nameField) nameField.classList.add('is-error');
+      showNotice('Please enter your full name.');
+      nameInput.focus();
+      return;
+    }
+
+    if (cleanUser.length < 3) {
+      if (emailField) emailField.classList.add('is-error');
+      showNotice('Username must be at least 3 characters (letters, numbers, . _ -).');
+      emailInput.focus();
+      return;
+    }
+
+    if (pass.length < 6) {
+      if (passwordField) passwordField.classList.add('is-error');
+      showNotice('Password must be at least 6 characters long.');
+      passwordInput.focus();
+      return;
+    }
+
+    if (pass !== confirmPass) {
+      if (confirmField) confirmField.classList.add('is-error');
+      showNotice('Passwords do not match. Please re-enter both passwords.');
+      if (confirmInput) confirmInput.focus();
+      return;
+    }
+
+    if (agreeInput && !agreeInput.checked) {
+      showNotice('Please agree to the terms of use to create your account.');
+      agreeInput.focus();
+      return;
+    }
+
+    sessionRememberMe = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.classList.add('is-loading');
+    }
+    if (submitLabel) submitLabel.textContent = 'Creating account...';
+
+    try {
+      await createAccount(cleanUser, 'mailflux.online', pass.trim(), '', confirmPass.trim(), fullName);
+    } catch (err) {
+      if (emailField) emailField.classList.add('is-error');
+      showNotice(err.message || 'Failed to create account.');
+      emailInput.focus();
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('is-loading');
+      }
+      if (submitLabel) submitLabel.textContent = mode === 'signup' ? 'Create account' : 'Log in';
+    }
   });
-
-  // Submit Sign In Form
-  if (forms.signin) {
-    forms.signin.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const em = $('#si-email');
-      const pw = $('#si-pass');
-      let ok = true;
-
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em.value.trim())) {
-        window.failField(em, 'Enter a valid email address, like you@mailflux.online.');
-        ok = false;
-      }
-      if (!pw.value) {
-        window.failField(pw, 'Enter your password.');
-        ok = false;
-      }
-      if (!ok) {
-        const firstBad = forms.signin.querySelector('.field.bad input');
-        if (firstBad) firstBad.focus();
-        return;
-      }
-
-      const cta = forms.signin.querySelector('.cta');
-      const toast = forms.signin.querySelector('.toast');
-      if (cta) { cta.classList.add('load'); cta.disabled = true; }
-      if (toast) toast.classList.remove('on');
-
-      try {
-        await loginAccount(em.value.trim(), pw.value.trim());
-      } catch(err) {
-        window.failField(pw, err.message || 'Login failed. Check your password.');
-        pw.focus();
-      } finally {
-        if (cta) { cta.classList.remove('load'); cta.disabled = false; }
-      }
-    });
-  }
-
-  // Submit Create Account Form
-  if (forms.create) {
-    forms.create.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const u = $('#cr-user');
-      const pw = $('#cr-pass');
-      const pwc = $('#cr-pass-confirm');
-      const rec = $('#cr-recovery');
-      const recoveryEmail = rec ? rec.value.trim() : '';
-      const domVal = $('#dom-val');
-      const domain = domVal ? domVal.textContent : 'mailflux.online';
-      let ok = true;
-
-      if (u.value.trim().length < 3) {
-        window.failField(u, 'Username needs at least 3 characters (letters, numbers, . _ -).');
-        ok = false;
-      }
-      if (pw.value.length < 6) {
-        window.failField(pw, 'Password needs at least 6 characters.');
-        ok = false;
-      }
-      if (pwc && !pwc.value) {
-        window.failField(pwc, 'Please confirm your password.');
-        ok = false;
-      } else if (pwc && pw.value !== pwc.value) {
-        window.failField(pwc, 'Passwords do not match.');
-        ok = false;
-      }
-      if (recoveryEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail)) {
-        window.failField(rec, 'Please enter a valid recovery email address.');
-        ok = false;
-      }
-      if (!ok) {
-        const firstBad = forms.create.querySelector('.field.bad input');
-        if (firstBad) firstBad.focus();
-        return;
-      }
-
-      const cta = forms.create.querySelector('.cta');
-      const toast = forms.create.querySelector('.toast');
-      if (cta) { cta.classList.add('load'); cta.disabled = true; }
-      if (toast) toast.classList.remove('on');
-
-      try {
-        await createAccount(
-          u.value.trim().toLowerCase(),
-          domain,
-          pw.value.trim(),
-          recoveryEmail,
-          pwc ? pwc.value.trim() : undefined
-        );
-      } catch(err) {
-        window.failField(u, err.message || 'Failed to create mailbox.');
-        u.focus();
-      } finally {
-        if (cta) { cta.classList.remove('load'); cta.disabled = false; }
-      }
-    });
-  }
 }
 
 function switchModalTab(tab) {
@@ -2169,7 +2198,7 @@ if (btnRecSubmitNewPass) {
       // Success: Save new account session and log user in automatically!
       currentAccount = data.account;
       saveRecentAccount(currentAccount);
-      localStorage.setItem('mailtm_current_account', JSON.stringify(currentAccount));
+      persistCurrentAccount(currentAccount);
 
       closeRecoveryModal();
       if (window.closeModal) window.closeModal();
@@ -2255,7 +2284,7 @@ if (btnSaveRecoveryEmail) {
 
       currentAccount.recoveryEmail = email;
       saveRecentAccount(currentAccount);
-      localStorage.setItem('mailtm_current_account', JSON.stringify(currentAccount));
+      persistCurrentAccount(currentAccount);
 
       const dropdownRecoveryEmail = document.getElementById('dropdownRecoveryEmail');
       if (dropdownRecoveryEmail) dropdownRecoveryEmail.textContent = maskEmail(email);

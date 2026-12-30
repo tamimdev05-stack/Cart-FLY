@@ -57,11 +57,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5.12">
+  <link rel="stylesheet" href="style.css?v=5.13">
   <script>
     (function() {
       try {
-        var s = localStorage.getItem('mailtm_current_account');
+        var t = localStorage.getItem('mailflux-theme');
+        document.documentElement.dataset.theme = (t === 'dark') ? 'dark' : 'light';
+      } catch(e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+      try {
+        var s = localStorage.getItem('mailtm_current_account') || sessionStorage.getItem('mailtm_current_account');
         if (s) {
           var a = JSON.parse(s);
           if (a && a.address && a.token) {
@@ -248,114 +254,109 @@
     <!-- MAIN BODY -->
     <main class="main-body">
       
-      <!-- MANDATORY AUTH VIEW (EXACT 100% COPY OF USER'S DOWNLOADED DESIGN) -->
-      <section id="mandatoryAuthView" class="stage-container">
-        <section class="intro">
-          <h1>Your inbox,<span>on your terms.</span></h1>
-          <p class="lead">Fast, permanent cloud mailboxes on official custom domains, with real-time sync, zero tracking and complete privacy.</p>
-          <ul class="feats">
-            <li><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span><div><strong>Instant activation</strong><small>Your cloud inbox is ready in seconds.</small></div></li>
-            <li><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6L12 3Z"/></svg></span><div><strong>Official cloud domain</strong><small>Clean and reliable @mailflux.online addresses.</small></div></li>
-            <li><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><div><strong>Private and secure</strong><small>Password protected with 10 GB cloud storage &amp; 60d retention.</small></div></li>
-          </ul>
-        </section>
+      <!-- MANDATORY AUTH VIEW (MAILFLUX WORKSPACE MINIMAL DESIGN) -->
+      <section id="mandatoryAuthView" class="mf-auth-view">
+        <div class="mf-canvas-art" aria-hidden="true">
+          <svg class="mf-art-left" viewBox="0 0 440 620" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" stroke-width="1">
+            <defs><path id="mfCurve" d="M-130 35 C120 10 390 65 300 205 S60 345 190 465 S335 550 210 680"/></defs>
+            <use href="#mfCurve" transform="translate(-165 0)"/><use href="#mfCurve" transform="translate(-153 0)"/><use href="#mfCurve" transform="translate(-141 0)"/><use href="#mfCurve" transform="translate(-129 0)"/><use href="#mfCurve" transform="translate(-117 0)"/><use href="#mfCurve" transform="translate(-105 0)"/><use href="#mfCurve" transform="translate(-93 0)"/><use href="#mfCurve" transform="translate(-81 0)"/><use href="#mfCurve" transform="translate(-69 0)"/><use href="#mfCurve" transform="translate(-57 0)"/><use href="#mfCurve" transform="translate(-45 0)"/><use href="#mfCurve" transform="translate(-33 0)"/><use href="#mfCurve" transform="translate(-21 0)"/><use href="#mfCurve" transform="translate(-9 0)"/><use href="#mfCurve" transform="translate(3 0)"/><use href="#mfCurve" transform="translate(15 0)"/><use href="#mfCurve" transform="translate(27 0)"/><use href="#mfCurve" transform="translate(39 0)"/><use href="#mfCurve" transform="translate(51 0)"/><use href="#mfCurve" transform="translate(63 0)"/><use href="#mfCurve" transform="translate(75 0)"/><use href="#mfCurve" transform="translate(87 0)"/>
+          </svg>
+          <svg class="mf-art-right" viewBox="0 0 440 620" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" stroke-width="1">
+            <use href="#mfCurve" transform="translate(-165 0)"/><use href="#mfCurve" transform="translate(-153 0)"/><use href="#mfCurve" transform="translate(-141 0)"/><use href="#mfCurve" transform="translate(-129 0)"/><use href="#mfCurve" transform="translate(-117 0)"/><use href="#mfCurve" transform="translate(-105 0)"/><use href="#mfCurve" transform="translate(-93 0)"/><use href="#mfCurve" transform="translate(-81 0)"/><use href="#mfCurve" transform="translate(-69 0)"/><use href="#mfCurve" transform="translate(-57 0)"/><use href="#mfCurve" transform="translate(-45 0)"/><use href="#mfCurve" transform="translate(-33 0)"/><use href="#mfCurve" transform="translate(-21 0)"/><use href="#mfCurve" transform="translate(-9 0)"/><use href="#mfCurve" transform="translate(3 0)"/><use href="#mfCurve" transform="translate(15 0)"/><use href="#mfCurve" transform="translate(27 0)"/><use href="#mfCurve" transform="translate(39 0)"/><use href="#mfCurve" transform="translate(51 0)"/><use href="#mfCurve" transform="translate(63 0)"/><use href="#mfCurve" transform="translate(75 0)"/><use href="#mfCurve" transform="translate(87 0)"/>
+          </svg>
+        </div>
 
-        <div class="stage">
-          <svg class="env e1" width="136" height="94" viewBox="0 0 110 76" fill="rgba(60,80,230,.12)" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="104" height="70" rx="8"/><path d="m5 8 50 38 50-38"/></svg>
-          <svg class="env e2" width="124" height="86" viewBox="0 0 110 76" fill="rgba(60,80,230,.15)" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="104" height="70" rx="8"/><path d="m5 8 50 38 50-38"/></svg>
+        <header class="mf-header">
+          <a href="#signin" class="mf-brand" aria-label="Mailflux home">
+            <span class="mf-logo-mark">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v12H3zM3 7l9 7 9-7M6 4h12"/></svg>
+            </span>
+            <span class="mf-brand-name">mailflux</span>
+            <span class="mf-brand-caption">Workspace</span>
+          </a>
+          <div class="mf-theme" role="group" aria-label="Color theme">
+            <button type="button" id="mfLightBtn" class="active" aria-label="Light theme" aria-pressed="true" title="Light theme">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>
+            </button>
+            <button type="button" id="mfDarkBtn" aria-label="Dark theme" aria-pressed="false" title="Dark theme">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20.5 15A9 9 0 0 1 9 3.5a9 9 0 1 0 11.5 11.5z"/></svg>
+            </button>
+          </div>
+        </header>
 
-          <div class="card">
-            <div class="tabs" data-view="signin" role="tablist" aria-label="Account">
-              <span class="pill"></span>
-              <button type="button" role="tab" id="t-signin" aria-selected="true" aria-controls="f-signin">Sign in</button>
-              <button type="button" role="tab" id="t-create" aria-selected="false" aria-controls="f-create">Create account</button>
-            </div>
+        <div class="mf-main">
+          <div class="mf-form-area" aria-labelledby="mfHeading">
+            <div class="mf-kicker">ACCOUNT ACCESS</div>
+            <h1 id="mfHeading">Welcome back</h1>
+            <p class="mf-intro" id="mfIntro">Log in to your Mailflux account.</p>
 
-            <!-- SIGN IN -->
-            <form id="f-signin" role="tabpanel" aria-labelledby="t-signin" novalidate="">
-              <div class="head"><h2>Welcome back</h2><p>Sign in to your permanent mailbox.</p></div>
-              <div class="field">
-                <label class="sr" for="si-email">Email address</label>
-                <div class="box">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
-                  <input id="si-email" type="email" autocomplete="username" placeholder="you@mailflux.online" inputmode="email" autocapitalize="off" spellcheck="false">
+            <form id="mfAccountForm" novalidate>
+              <div class="mf-field" id="mfNameField" hidden>
+                <label for="mfName">Full name</label>
+                <input id="mfName" type="text" autocomplete="name" maxlength="80" placeholder="Your full name">
+              </div>
+
+              <div class="mf-field" id="mfEmailField">
+                <label for="mfEmail">Email address</label>
+                <div class="mf-email-domain" id="mfEmailWrap">
+                  <input id="mfEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" inputmode="email" placeholder="yourname" aria-describedby="mfDomainSuffix" required>
+                  <span class="mf-domain-suffix" id="mfDomainSuffix">@mailflux.online</span>
                 </div>
-                <div class="msg" role="alert"></div>
               </div>
-              <div class="field">
-                <label class="sr" for="si-pass">Password</label>
-                <div class="box">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-                  <input id="si-pass" type="password" autocomplete="current-password" placeholder="Enter your password">
-                  <button type="button" class="eye" aria-label="Show password" aria-pressed="false"></button>
+
+              <div class="mf-field" id="mfPasswordField">
+                <label for="mfPassword">Password</label>
+                <div class="mf-wrap">
+                  <svg class="mf-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+                  <input id="mfPassword" class="mf-password mf-with-icon" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                  <button class="mf-eye" id="mfShowPassword" type="button" aria-label="Show password" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
                 </div>
-                <div class="msg" role="alert"></div>
               </div>
-              <div class="row">
-                <label class="chk"><input type="checkbox" id="si-remember" checked=""><span class="tick"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.2 2.4 2.4 4.6-5"/></svg></span>Remember me</label>
-                <a href="#forgot" id="si-forgot">Forgot password?</a>
+
+              <div class="mf-field" id="mfConfirmField" hidden>
+                <label for="mfConfirmPassword">Confirm password</label>
+                <div class="mf-wrap">
+                  <svg class="mf-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+                  <input id="mfConfirmPassword" class="mf-password mf-with-icon" type="password" autocomplete="new-password" placeholder="Confirm your password">
+                  <button class="mf-eye" id="mfShowConfirm" type="button" aria-label="Show confirm password" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
               </div>
-              <button class="cta" type="submit"><span class="spin"></span><span class="lbl">Sign in</span><svg class="arr" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
-              <div class="toast" role="status"></div>
-              <p class="swap">Don’t have an account? <a href="#create">Create one</a></p>
+
+              <div class="mf-options" id="mfLoginOptions">
+                <label class="mf-check"><input type="checkbox" id="mfRemember" checked> Remember me</label>
+                <button type="button" class="mf-link" id="mfForgotBtn">Forgot password?</button>
+              </div>
+
+              <div class="mf-options" id="mfSignupOptions" hidden>
+                <label class="mf-check"><input id="mfAgree" type="checkbox"> I agree to the terms of use</label>
+              </div>
+
+              <button class="mf-primary" id="mfSubmitBtn" type="submit">
+                <span id="mfSubmitLabel">Log in</span>
+                <span class="mf-btn-right">
+                  <span class="mf-spin" aria-hidden="true"></span>
+                  <svg class="mf-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+                </span>
+              </button>
             </form>
 
-            <!-- CREATE -->
-            <form id="f-create" role="tabpanel" aria-labelledby="t-create" novalidate="" hidden="">
-              <div class="head"><h2>Create account</h2><p>Set up your permanent cloud mailbox.</p></div>
-              <div class="field">
-                <label class="sr" for="cr-user">Choose your address</label>
-                <div class="addr">
-                  <div class="box">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/></svg>
-                    <input id="cr-user" type="text" autocomplete="off" placeholder="username" autocapitalize="off" spellcheck="false" maxlength="40">
-                    <span class="at">@</span>
-                  </div>
-                  <div class="dom" id="dom">
-                    <button type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Email domain"><span id="dom-val">mailflux.online</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-                    <ul class="menu" id="dom-menu" role="listbox" tabindex="-1">
-                      <li role="option" aria-selected="true" data-v="mailflux.online">mailflux.online</li>
-                    </ul>
-                  </div>
-                </div>
-                <div class="preview" id="preview">Your address: <em>username@mailflux.online</em></div>
-                <div class="msg" role="alert"></div>
-              </div>
-              <div class="field">
-                <label class="sr" for="cr-pass">Password</label>
-                <div class="box">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-                  <input id="cr-pass" type="password" autocomplete="new-password" placeholder="Password (min 6 characters)">
-                  <button type="button" class="eye" aria-label="Show password" aria-pressed="false"></button>
-                </div>
-                <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                <div class="hint" id="strength">Use 6+ characters. Add numbers and symbols for a stronger password.</div>
-                <div class="msg" role="alert"></div>
-              </div>
-              <div class="field">
-                <label class="sr" for="cr-pass-confirm">Confirm password</label>
-                <div class="box">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-                  <input id="cr-pass-confirm" type="password" autocomplete="new-password" placeholder="Confirm password">
-                  <button type="button" class="eye" aria-label="Show confirm password" aria-pressed="false"></button>
-                </div>
-                <div class="msg" role="alert"></div>
-              </div>
-              <div class="field">
-                <label class="sr" for="cr-recovery">Recovery Email (optional)</label>
-                <div class="box">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                  <input id="cr-recovery" type="email" autocomplete="email" placeholder="Recovery email, e.g. you@gmail.com (optional)" spellcheck="false">
-                </div>
-                <div class="hint">Optional: Used to reset password via 6-digit code if forgotten.</div>
-                <div class="msg" role="alert"></div>
-              </div>
-              <button class="cta" type="submit"><span class="spin"></span><span class="lbl">Create account</span><svg class="arr" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
-              <div class="toast" role="status"></div>
-              <p class="swap">Already have an account? <a href="#signin">Sign in</a></p>
-            </form>
+            <p class="mf-switch" id="mfSwitchText">
+              <span id="mfSwitchPrompt">New to Mailflux?</span>
+              <button type="button" class="mf-link" id="mfSwitchBtn">Create an account</button>
+            </p>
+
+            <p class="mf-notice" id="mfNotice" role="status" aria-live="polite" hidden></p>
           </div>
         </div>
+
+        <footer class="mf-footer">
+          <span>© Mailflux</span>
+          <span class="mf-footer-detail">mailflux.online</span>
+        </footer>
       </section>
 
       <!-- ACTIVE INBOX WORKSPACE (SHOWN WHEN LOGGED IN) -->
@@ -874,6 +875,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=5.12"></script>
+  <script src="app.js?v=5.13"></script>
 </body>
 </html>
