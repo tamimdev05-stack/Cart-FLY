@@ -1263,6 +1263,11 @@ function setupLandingUserAuth() {
     const isSignup = mode === 'signup';
 
     clearErrors();
+    const formArea = form ? form.closest('.mf-form-area') : null;
+    if (formArea) {
+      formArea.classList.toggle('is-signup', isSignup);
+      formArea.classList.toggle('is-login', !isSignup);
+    }
     if (heading) heading.textContent = isSignup ? 'Create account' : 'Welcome back';
     if (intro) intro.textContent = isSignup ? 'Set up your Coveset account.' : 'Log in to your Coveset account.';
     if (nameField) nameField.hidden = !isSignup;

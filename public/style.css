@@ -10065,3 +10065,186 @@ html[data-theme="dark"] .coveset-logo-dark {
     padding-bottom: 16px;
   }
 }
+
+/* =====================================================================
+ * v5.45: Responsive Laptop / Short-Viewport Create Account Layout
+ * Keeps entire signup form visible without scrolling on small monitors
+ * and laptops while staying spacious on large displays & 1-col on mobile.
+ * ===================================================================== */
+.mf-field .mf-input-icon,
+.mf-eye {
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  transform: none;
+}
+
+.mf-password-row {
+  display: block;
+}
+
+@media (min-width: 640px) {
+  .mf-form-area.is-signup,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) {
+    max-width: 520px;
+  }
+
+  .mf-form-area.is-signup .mf-password-row,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 19px;
+  }
+
+  .mf-form-area.is-signup .mf-password-row .mf-field,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row .mf-field {
+    margin-bottom: 0;
+  }
+
+  .mf-form-area.is-signup .mf-password-row .mf-input-icon,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row .mf-input-icon {
+    left: 12px;
+    width: 17px;
+    height: 17px;
+  }
+
+  .mf-form-area.is-signup .mf-password-row .mf-with-icon,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row .mf-with-icon {
+    padding-left: 36px;
+  }
+
+  .mf-form-area.is-signup .mf-password-row .mf-eye,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row .mf-eye {
+    right: 5px;
+    width: 34px;
+    height: 34px;
+  }
+
+  .mf-form-area.is-signup .mf-password-row .mf-password,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row .mf-password {
+    padding-right: 40px;
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 640px) and (max-height: 840px) {
+  .mf-header {
+    height: 58px;
+  }
+  .mf-hero-fold .mf-canvas-art {
+    inset: 58px 0 0;
+  }
+  .mf-main {
+    padding: 14px 24px 18px;
+  }
+  .mf-kicker {
+    font-size: 9.5px;
+    margin-bottom: 6px;
+  }
+  #mfHeading {
+    font-size: clamp(28px, 3vw, 34px);
+    margin-bottom: 4px;
+  }
+  .mf-intro {
+    font-size: 14px;
+    margin: 2px 0 16px;
+  }
+  .mf-field {
+    margin-bottom: 12px;
+  }
+  .mf-field label {
+    font-size: 13px;
+    margin-bottom: 5px;
+  }
+  .mf-field input,
+  .mf-email-domain {
+    height: 44px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+  .mf-form-area.is-signup .mf-password-row,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row {
+    margin-bottom: 12px;
+  }
+  .mf-options {
+    margin: 2px 0 10px;
+    font-size: 13px;
+  }
+  .mf-turnstile-wrap {
+    margin: 6px 0 10px;
+  }
+  .mf-primary {
+    height: 46px;
+    font-size: 14.5px;
+    border-radius: 10px;
+  }
+  .mf-switch {
+    margin-top: 12px;
+    font-size: 13.5px;
+  }
+  .mf-notice {
+    margin-top: 10px;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 640px) and (max-height: 670px) {
+  .mf-header {
+    height: 52px;
+  }
+  .mf-hero-fold .mf-canvas-art {
+    inset: 52px 0 0;
+  }
+  .mf-main {
+    padding: 8px 24px 10px;
+  }
+  .mf-kicker {
+    margin-bottom: 4px;
+  }
+  #mfHeading {
+    font-size: 28px;
+    margin-bottom: 2px;
+  }
+  .mf-intro {
+    font-size: 13.5px;
+    margin: 0 0 11px;
+  }
+  .mf-field {
+    margin-bottom: 9px;
+  }
+  .mf-field label {
+    font-size: 12.5px;
+    margin-bottom: 4px;
+  }
+  .mf-field input,
+  .mf-email-domain {
+    height: 40px;
+  }
+  .mf-form-area.is-signup .mf-password-row .mf-eye,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row .mf-eye {
+    width: 32px;
+    height: 32px;
+    right: 4px;
+  }
+  .mf-form-area.is-signup .mf-password-row,
+  .mf-form-area:has(#mfConfirmField:not([hidden])) .mf-password-row {
+    margin-bottom: 9px;
+  }
+  .mf-options {
+    margin: 2px 0 8px;
+    font-size: 12.5px;
+  }
+  .mf-turnstile-wrap {
+    margin: 4px 0 8px;
+  }
+  .mf-primary {
+    height: 42px;
+    font-size: 14px;
+  }
+  .mf-switch {
+    margin-top: 9px;
+    font-size: 13px;
+  }
+}

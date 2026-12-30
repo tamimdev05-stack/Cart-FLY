@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.43">
+  <link rel="stylesheet" href="/style.css?v=5.46">
   <script src="/boot.js?v=5.43"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -339,25 +339,27 @@
                 </div>
               </div>
 
-              <div class="mf-field" id="mfPasswordField">
-                <label for="mfPassword">Password</label>
-                <div class="mf-wrap">
-                  <svg class="mf-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
-                  <input id="mfPassword" class="mf-password mf-with-icon" type="password" autocomplete="current-password" placeholder="Enter your password" required>
-                  <button class="mf-eye" id="mfShowPassword" type="button" aria-label="Show password" aria-pressed="false">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                  </button>
+              <div class="mf-password-row" id="mfPasswordRow">
+                <div class="mf-field" id="mfPasswordField">
+                  <label for="mfPassword">Password</label>
+                  <div class="mf-wrap">
+                    <svg class="mf-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+                    <input id="mfPassword" class="mf-password mf-with-icon" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                    <button class="mf-eye" id="mfShowPassword" type="button" aria-label="Show password" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div class="mf-field" id="mfConfirmField" hidden>
-                <label for="mfConfirmPassword">Confirm password</label>
-                <div class="mf-wrap">
-                  <svg class="mf-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
-                  <input id="mfConfirmPassword" class="mf-password mf-with-icon" type="password" autocomplete="new-password" placeholder="Confirm your password">
-                  <button class="mf-eye" id="mfShowConfirm" type="button" aria-label="Show confirm password" aria-pressed="false">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                  </button>
+                <div class="mf-field" id="mfConfirmField" hidden>
+                  <label for="mfConfirmPassword">Confirm password</label>
+                  <div class="mf-wrap">
+                    <svg class="mf-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+                    <input id="mfConfirmPassword" class="mf-password mf-with-icon" type="password" autocomplete="new-password" placeholder="Confirm your password">
+                    <button class="mf-eye" id="mfShowConfirm" type="button" aria-label="Show confirm password" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1374,6 +1376,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.44"></script>
+  <script src="/app.js?v=5.45"></script>
 </body>
 </html>
