@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.53">
+  <link rel="stylesheet" href="/style.css?v=5.54">
   <script src="/boot.js?v=5.43"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -1148,7 +1148,7 @@
       <div class="modal-header">
         <div class="modal-header-text">
           <h3>New Message</h3>
-          <p class="modal-subhead">Send email directly from your custom mailbox</p>
+          <p class="modal-subhead">Sending as <span id="composeFromAddress">user@coveset.com</span></p>
         </div>
         <div class="modal-header-actions">
           <button type="button" id="composeMaximizeBtn" class="btn-modal-action" aria-label="Toggle Fullscreen" title="Toggle Fullscreen">
@@ -1176,12 +1176,6 @@
 
       <div class="modal-content compose-modal-content">
         <form id="composeForm" class="compose-form">
-          <!-- From Display -->
-          <div class="compose-field">
-            <label class="compose-label">From</label>
-            <div class="compose-from-badge" id="composeFromAddress">user@domain.com</div>
-          </div>
-
           <!-- To Field (with hidden-by-default Cc / Bcc toggles) -->
           <div class="compose-field">
             <div class="compose-label-row">
