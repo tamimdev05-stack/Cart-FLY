@@ -403,6 +403,32 @@ function getSafeDownloadMime(rawMime) {
   return clean;
 }
 
+function parseRecipientList(raw) {
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  let parts = [];
+  if (Array.isArray(raw)) {
+    parts = raw.flatMap(item => String(item || '').split(/[,;\n]+/));
+  } else if (typeof raw === 'string') {
+    parts = raw.split(/[,;\n]+/);
+  }
+  const seen = new Set();
+  const valid = [];
+  const invalid = [];
+  for (const p of parts) {
+    const clean = String(p || '').trim().toLowerCase();
+    if (!clean) continue;
+    if (!emailRe.test(clean)) {
+      invalid.push(clean);
+      continue;
+    }
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      valid.push(clean);
+    }
+  }
+  return { valid, invalid };
+}
+
 function uint8ToBase64(bytes) {
   const chunkSize = 0x8000;
   let binary = '';
@@ -1529,6 +1555,7 @@ export default {
           address: fromObj.address || fromObj.name || ''
         },
         to: toArr,
+        cc: Array.isArray(parsedEmail.cc) ? parsedEmail.cc.filter(c => c && c.address).map(c => ({ name: c.name || '', address: c.address })) : [],
         createdAt: new Date().toISOString(),
         timestamp,
         intro: intro || '',
@@ -1658,6 +1685,7 @@ export default {
           await env.MAIL_R2.put(`bodies/${msgId}.json`, JSON.stringify({
             text: parsed.text || '',
             html: parsed.html || [],
+            cc: parsed.cc || [],
             attachments: inboundAttMeta
           }), { httpMetadata: { contentType: 'application/json' } });
           storedBodyInR2 = true;
@@ -2450,6 +2478,8 @@ export default {
                 const r2Body = await r2Obj.json();
                 if ((!message.html || message.html.length === 0) && r2Body.html) message.html = r2Body.html;
                 if (!message.text && r2Body.text) message.text = r2Body.text;
+                if (Array.isArray(r2Body.cc) && r2Body.cc.length > 0) message.cc = r2Body.cc;
+                if (Array.isArray(r2Body.bcc) && r2Body.bcc.length > 0) message.bcc = r2Body.bcc;
                 if (Array.isArray(r2Body.attachments) && r2Body.attachments.length > 0) {
                   message.attachments = r2Body.attachments;
                   message.hasAttachments = true;
@@ -2656,13 +2686,15 @@ export default {
           return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
         }
         const to = String(body.to || '').trim().slice(0, 500);
+        const cc = String(body.cc || '').trim().slice(0, 500);
+        const bcc = String(body.bcc || '').trim().slice(0, 500);
         const subject = String(body.subject || '').trim().slice(0, 250);
         const text = String(body.text || '').slice(0, 100000);
         const rawId = typeof body.id === 'string' ? body.id.trim() : '';
         const draftKey = `drafts:${authenticatedAddress}`;
         const drafts = await getAuthoritativeDrafts(env, authenticatedAddress);
 
-        if (!to && !subject && !text.trim()) {
+        if (!to && !cc && !bcc && !subject && !text.trim()) {
           if (rawId) {
             const next = drafts.filter(d => d.id !== rawId);
             if (next.length !== drafts.length) {
@@ -2682,6 +2714,8 @@ export default {
         const draft = {
           id: draftId,
           to,
+          cc,
+          bcc,
           subject,
           text,
           updatedTs: nowTs,
@@ -2788,6 +2822,8 @@ export default {
 
         const reqContentType = (request.headers.get('content-type') || '').toLowerCase();
         let to = '';
+        let cc = '';
+        let bcc = '';
         let subject = '';
         let text = '';
         let html = '';
@@ -2801,6 +2837,8 @@ export default {
             return jsonResponse({ success: false, error: 'Invalid multipart upload.' }, 400);
           }
           to = String(formData.get('to') || '');
+          cc = String(formData.get('cc') || '');
+          bcc = String(formData.get('bcc') || '');
           subject = String(formData.get('subject') || '');
           text = String(formData.get('text') || '');
           html = String(formData.get('html') || '');
@@ -2841,6 +2879,8 @@ export default {
             return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
           }
           to = body.to;
+          cc = body.cc || '';
+          bcc = body.bcc || '';
           subject = body.subject;
           text = body.text;
           html = body.html;
@@ -2877,26 +2917,29 @@ export default {
           }
         }
         const outgoingAttMeta = outgoingAttachments.map(({ id, filename, contentType, size }) => ({ id, filename, contentType, size }));
-        if (!to || typeof to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
+        const parsedTo = parseRecipientList(to);
+        const parsedCc = parseRecipientList(cc);
+        const parsedBcc = parseRecipientList(bcc);
+
+        if (parsedTo.invalid.length > 0) {
+          return jsonResponse({ success: false, error: `Invalid To email address: ${parsedTo.invalid[0]}` }, 400);
+        }
+        if (parsedCc.invalid.length > 0) {
+          return jsonResponse({ success: false, error: `Invalid Cc email address: ${parsedCc.invalid[0]}` }, 400);
+        }
+        if (parsedBcc.invalid.length > 0) {
+          return jsonResponse({ success: false, error: `Invalid Bcc email address: ${parsedBcc.invalid[0]}` }, 400);
+        }
+        if (parsedTo.valid.length === 0) {
           return jsonResponse({ success: false, error: 'Valid recipient email (To) is required.' }, 400);
         }
-
-        const cleanTo = to.trim().toLowerCase();
-        // Reject sending to nonexistent or disabled internal mailboxes
-        if (isAllowedAddress(cleanTo)) {
-          const rcptAccRaw = await env.MAIL_KV.get(`acc:${cleanTo}`);
-          if (!rcptAccRaw) {
-            return jsonResponse({ success: false, error: `Recipient mailbox "${cleanTo}" does not exist.` }, 404);
-          }
-          try {
-            const rcptAccObj = JSON.parse(rcptAccRaw);
-            if (!rcptAccObj || rcptAccObj.disabled) {
-              return jsonResponse({ success: false, error: `Recipient mailbox "${cleanTo}" is unavailable.` }, 404);
-            }
-          } catch (e) {
-            return jsonResponse({ success: false, error: `Recipient mailbox "${cleanTo}" does not exist.` }, 404);
-          }
+        const totalRecipients = parsedTo.valid.length + parsedCc.valid.length + parsedBcc.valid.length;
+        if (totalRecipients > 50) {
+          return jsonResponse({ success: false, error: 'Maximum 50 total recipients (To, Cc, Bcc) allowed per email.' }, 400);
         }
+
+        const allRecipients = Array.from(new Set([...parsedTo.valid, ...parsedCc.valid, ...parsedBcc.valid]));
+        const cleanTo = parsedTo.valid[0];
         const ownerMailboxes = (env.OWNER_MAILBOXES || 'tamim@coveset.com,admin@coveset.com,info@coveset.com,support@coveset.com,security@coveset.com,tamim@mailflux.online,tamim1@mailflux.online,tamim.hasan2005@mailflux.online')
           .split(',')
           .map(s => s.trim().toLowerCase())
@@ -2905,9 +2948,27 @@ export default {
           .split(',')
           .map(s => s.trim().toLowerCase())
           .filter(Boolean);
-        if (blockedList.includes(cleanTo) && !ownerMailboxes.includes(authenticatedAddress)) {
-          console.warn('Blocked outbound email attempt', { from: authenticatedAddress, to: cleanTo, ip: clientIp, country: clientCountry });
-          return jsonResponse({ success: false, error: 'Sending to this recipient is not allowed.' }, 403);
+
+        // Validate every recipient in To, Cc, and Bcc
+        for (const rcpt of allRecipients) {
+          if (isAllowedAddress(rcpt)) {
+            const rcptAccRaw = await env.MAIL_KV.get(`acc:${rcpt}`);
+            if (!rcptAccRaw) {
+              return jsonResponse({ success: false, error: `Recipient mailbox "${rcpt}" does not exist.` }, 404);
+            }
+            try {
+              const rcptAccObj = JSON.parse(rcptAccRaw);
+              if (!rcptAccObj || rcptAccObj.disabled) {
+                return jsonResponse({ success: false, error: `Recipient mailbox "${rcpt}" is unavailable.` }, 404);
+              }
+            } catch (e) {
+              return jsonResponse({ success: false, error: `Recipient mailbox "${rcpt}" does not exist.` }, 404);
+            }
+          }
+          if (blockedList.includes(rcpt) && !ownerMailboxes.includes(authenticatedAddress)) {
+            console.warn('Blocked outbound email attempt', { from: authenticatedAddress, to: rcpt, ip: clientIp, country: clientCountry });
+            return jsonResponse({ success: false, error: 'Sending to this recipient is not allowed.' }, 403);
+          }
         }
 
         const cleanSubject = (typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 200) : '(No Subject)';
@@ -2932,12 +2993,16 @@ export default {
             name: senderDisplayName,
             email: senderAddress
           },
-          to: [
-            { email: cleanTo }
-          ],
+          to: parsedTo.valid.map(email => ({ email })),
           subject: cleanSubject,
           htmlContent: safeHtml
         };
+        if (parsedCc.valid.length > 0) {
+          brevoPayload.cc = parsedCc.valid.map(email => ({ email }));
+        }
+        if (parsedBcc.valid.length > 0) {
+          brevoPayload.bcc = parsedBcc.valid.map(email => ({ email }));
+        }
         if (outgoingAttachments.length > 0) {
           brevoPayload.attachment = outgoingAttachments.map(a => ({
             name: a.filename,
@@ -2945,7 +3010,7 @@ export default {
           }));
         }
 
-        console.log('Outbound email request', { from: senderAddress, to: cleanTo, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
+        console.log('Outbound email request', { from: senderAddress, to: parsedTo.valid, ccCount: parsedCc.valid.length, bccCount: parsedBcc.valid.length, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
 
         let sentProvider = null;
         let providerMessageId = '';
@@ -2956,12 +3021,18 @@ export default {
           try {
             const cfMsg = {
               from: { email: senderAddress, name: senderHandle },
-              to: cleanTo,
+              to: parsedTo.valid.length === 1 ? parsedTo.valid[0] : parsedTo.valid,
               replyTo: senderAddress,
               subject: cleanSubject,
               text: cleanText || cleanSubject,
               html: safeHtml
             };
+            if (parsedCc.valid.length > 0) {
+              cfMsg.cc = parsedCc.valid.length === 1 ? parsedCc.valid[0] : parsedCc.valid;
+            }
+            if (parsedBcc.valid.length > 0) {
+              cfMsg.bcc = parsedBcc.valid.length === 1 ? parsedBcc.valid[0] : parsedBcc.valid;
+            }
             if (outgoingAttachments.length > 0) {
               cfMsg.attachments = outgoingAttachments.map(a => ({
                 content: a.base64,
@@ -3011,7 +3082,9 @@ export default {
         const sentMsgId = `sent_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         const sentRecord = {
           id: sentMsgId,
-          to: [{ address: cleanTo }],
+          to: parsedTo.valid.map(address => ({ address })),
+          cc: parsedCc.valid.map(address => ({ address })),
+          bcc: parsedBcc.valid.map(address => ({ address })),
           from: { address: senderAddress, name: senderHandle },
           subject: cleanSubject,
           intro: cleanText.substring(0, 100),
@@ -3041,6 +3114,8 @@ export default {
               await env.MAIL_R2.put(`bodies/${sentMsgId}.json`, JSON.stringify({
                 text: cleanText,
                 html: [safeHtml],
+                cc: sentRecord.cc,
+                bcc: sentRecord.bcc,
                 attachments: outgoingAttMeta
               }), { httpMetadata: { contentType: 'application/json' } });
               storedSentInR2 = true;
@@ -3077,6 +3152,8 @@ export default {
           const sentMeta = {
             id: sentMsgId,
             to: sentRecord.to,
+            cc: sentRecord.cc,
+            bcc: sentRecord.bcc,
             from: sentRecord.from,
             subject: sentRecord.subject,
             intro: sentRecord.intro,

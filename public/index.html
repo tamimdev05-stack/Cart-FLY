@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.51">
+  <link rel="stylesheet" href="/style.css?v=5.52">
   <script src="/boot.js?v=5.43"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -651,6 +651,12 @@
                   </div>
                   <div class="recipient-line">
                     <span>To: <span id="recipientAddress">user@domain.com</span></span>
+                  </div>
+                  <div class="recipient-line hidden" id="readerCcLine">
+                    <span>Cc: <span id="readerCcAddress"></span></span>
+                  </div>
+                  <div class="recipient-line hidden" id="readerBccLine">
+                    <span>Bcc: <span id="readerBccAddress"></span></span>
                   </div>
                 </div>
                 <div class="reader-meta-date" id="messageDate">Time</div>
@@ -1176,11 +1182,33 @@
             <div class="compose-from-badge" id="composeFromAddress">user@domain.com</div>
           </div>
 
-          <!-- To Field -->
+          <!-- To Field (with hidden-by-default Cc / Bcc toggles) -->
           <div class="compose-field">
-            <label class="compose-label" for="composeToInput">To</label>
+            <div class="compose-label-row">
+              <label class="compose-label" for="composeToInput">To</label>
+              <div class="compose-cc-toggles">
+                <button type="button" id="composeToggleCc" class="compose-cc-toggle" aria-expanded="false" aria-controls="composeCcField">Cc</button>
+                <button type="button" id="composeToggleBcc" class="compose-cc-toggle" aria-expanded="false" aria-controls="composeBccField">Bcc</button>
+              </div>
+            </div>
             <div class="input-field-group compose-input-group">
-              <input type="email" id="composeToInput" placeholder="recipient@example.com" required autocomplete="off" />
+              <input type="text" id="composeToInput" placeholder="recipient@example.com" required autocomplete="off" />
+            </div>
+          </div>
+
+          <!-- Cc Field (Hidden until toggled) -->
+          <div class="compose-field hidden" id="composeCcField">
+            <label class="compose-label" for="composeCcInput">Cc</label>
+            <div class="input-field-group compose-input-group">
+              <input type="text" id="composeCcInput" placeholder="cc1@example.com, cc2@example.com" autocomplete="off" />
+            </div>
+          </div>
+
+          <!-- Bcc Field (Hidden until toggled) -->
+          <div class="compose-field hidden" id="composeBccField">
+            <label class="compose-label" for="composeBccInput">Bcc</label>
+            <div class="input-field-group compose-input-group">
+              <input type="text" id="composeBccInput" placeholder="bcc1@example.com, bcc2@example.com" autocomplete="off" />
             </div>
           </div>
 
@@ -1431,6 +1459,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.51"></script>
+  <script src="/app.js?v=5.52"></script>
 </body>
 </html>

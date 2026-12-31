@@ -164,6 +164,16 @@ const composeCancelBtn = document.getElementById('composeCancelBtn');
 const composeForm = document.getElementById('composeForm');
 const composeFromAddress = document.getElementById('composeFromAddress');
 const composeToInput = document.getElementById('composeToInput');
+const composeToggleCc = document.getElementById('composeToggleCc');
+const composeToggleBcc = document.getElementById('composeToggleBcc');
+const composeCcField = document.getElementById('composeCcField');
+const composeBccField = document.getElementById('composeBccField');
+const composeCcInput = document.getElementById('composeCcInput');
+const composeBccInput = document.getElementById('composeBccInput');
+const readerCcLine = document.getElementById('readerCcLine');
+const readerCcAddress = document.getElementById('readerCcAddress');
+const readerBccLine = document.getElementById('readerBccLine');
+const readerBccAddress = document.getElementById('readerBccAddress');
 const composeSubjectInput = document.getElementById('composeSubjectInput');
 const composeBodyInput = document.getElementById('composeBodyInput');
 const composeSubmitBtn = document.getElementById('composeSubmitBtn');
@@ -841,12 +851,45 @@ function setupEventHandlers() {
     });
   }
 
-  // Compose Email Modal Handlers (with Auto-Save Drafts)
+  // Compose Email Modal Handlers (with Auto-Save Drafts & Cc/Bcc Toggles)
+  function setCcBccVisibility(showCc, showBcc) {
+    if (composeCcField) composeCcField.classList.toggle('hidden', !showCc);
+    if (composeToggleCc) {
+      composeToggleCc.setAttribute('aria-expanded', String(!!showCc));
+      composeToggleCc.classList.toggle('is-active', !!showCc);
+    }
+    if (composeBccField) composeBccField.classList.toggle('hidden', !showBcc);
+    if (composeToggleBcc) {
+      composeToggleBcc.setAttribute('aria-expanded', String(!!showBcc));
+      composeToggleBcc.classList.toggle('is-active', !!showBcc);
+    }
+  }
+
+  if (composeToggleCc) {
+    composeToggleCc.addEventListener('click', () => {
+      const willShow = composeCcField ? composeCcField.classList.contains('hidden') : false;
+      const bccVisible = composeBccField ? !composeBccField.classList.contains('hidden') : false;
+      setCcBccVisibility(willShow, bccVisible);
+      if (willShow) setTimeout(() => composeCcInput?.focus(), 40);
+    });
+  }
+
+  if (composeToggleBcc) {
+    composeToggleBcc.addEventListener('click', () => {
+      const ccVisible = composeCcField ? !composeCcField.classList.contains('hidden') : false;
+      const willShow = composeBccField ? composeBccField.classList.contains('hidden') : false;
+      setCcBccVisibility(ccVisible, willShow);
+      if (willShow) setTimeout(() => composeBccInput?.focus(), 40);
+    });
+  }
+
   function hasComposeContent() {
     const to = composeToInput ? composeToInput.value.trim() : '';
+    const cc = composeCcInput ? composeCcInput.value.trim() : '';
+    const bcc = composeBccInput ? composeBccInput.value.trim() : '';
     const subject = composeSubjectInput ? composeSubjectInput.value.trim() : '';
     const text = composeBodyInput ? composeBodyInput.value.trim() : '';
-    return Boolean(to || subject || text);
+    return Boolean(to || cc || bcc || subject || text);
   }
 
   function clearDraftTimer() {
@@ -890,7 +933,7 @@ function setupEventHandlers() {
     });
   }
 
-  [composeToInput, composeSubjectInput, composeBodyInput].forEach((inputEl) => {
+  [composeToInput, composeCcInput, composeBccInput, composeSubjectInput, composeBodyInput].forEach((inputEl) => {
     if (inputEl) {
       inputEl.addEventListener('input', scheduleDraftSave);
     }
@@ -919,8 +962,14 @@ function setupEventHandlers() {
     const hadContent = hasComposeContent() || composeAttachments.length > 0;
     activeDraftId = null;
     if (composeToInput) composeToInput.value = '';
+    if (composeCcInput) composeCcInput.value = '';
+    if (composeBccInput) composeBccInput.value = '';
     if (composeSubjectInput) composeSubjectInput.value = '';
     if (composeBodyInput) composeBodyInput.value = '';
+    if (composeCcField) composeCcField.classList.add('hidden');
+    if (composeBccField) composeBccField.classList.add('hidden');
+    if (composeToggleCc) { composeToggleCc.setAttribute('aria-expanded', 'false'); composeToggleCc.classList.remove('is-active'); }
+    if (composeToggleBcc) { composeToggleBcc.setAttribute('aria-expanded', 'false'); composeToggleBcc.classList.remove('is-active'); }
     resetComposeAttachments();
     setDraftStatusText('');
     if (composeModal) {
@@ -967,6 +1016,8 @@ function setupEventHandlers() {
       }
 
       const to = composeToInput.value.trim();
+      const cc = composeCcInput ? composeCcInput.value.trim() : '';
+      const bcc = composeBccInput ? composeBccInput.value.trim() : '';
       const subject = composeSubjectInput.value.trim();
       const text = composeBodyInput.value.trim();
 
@@ -991,6 +1042,8 @@ function setupEventHandlers() {
         if (composeAttachments.length > 0) {
           const fd = new FormData();
           fd.append('to', to);
+          if (cc) fd.append('cc', cc);
+          if (bcc) fd.append('bcc', bcc);
           fd.append('subject', subject);
           fd.append('text', text);
           composeAttachments.forEach(file => fd.append('attachments', file, file.name));
@@ -1005,7 +1058,7 @@ function setupEventHandlers() {
             method: 'POST',
             credentials: 'same-origin',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ to, subject, text })
+            body: JSON.stringify({ to, cc, bcc, subject, text })
           });
         }
 
@@ -2128,6 +2181,16 @@ function renderMessageDetails(msg) {
   senderAvatar.style.color = '';
   senderAvatar.style.borderColor = '';
   recipientAddress.textContent = msg.to?.map(t => t.address).join(', ') || (currentAccount ? currentAccount.address : '');
+  if (readerCcLine && readerCcAddress) {
+    const ccList = Array.isArray(msg.cc) ? msg.cc.map(c => c && c.address).filter(Boolean) : [];
+    readerCcAddress.textContent = ccList.join(', ');
+    readerCcLine.classList.toggle('hidden', ccList.length === 0);
+  }
+  if (readerBccLine && readerBccAddress) {
+    const bccList = (msg.isSent && Array.isArray(msg.bcc)) ? msg.bcc.map(c => c && c.address).filter(Boolean) : [];
+    readerBccAddress.textContent = bccList.join(', ');
+    readerBccLine.classList.toggle('hidden', bccList.length === 0);
+  }
   messageDate.textContent = msg.createdAt ? new Date(msg.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
   const isInTrash = currentFolder === 'trash';
@@ -2336,6 +2399,20 @@ function openComposeWithDraft(draft = null, cursorStart = false) {
   if (composeFromAddress) composeFromAddress.textContent = currentAccount.address;
   activeDraftId = (draft && draft.id) ? draft.id : null;
   if (composeToInput) composeToInput.value = (draft && draft.to) ? draft.to : '';
+  const ccVal = (draft && draft.cc) ? draft.cc : '';
+  const bccVal = (draft && draft.bcc) ? draft.bcc : '';
+  if (composeCcInput) composeCcInput.value = ccVal;
+  if (composeBccInput) composeBccInput.value = bccVal;
+  if (composeCcField) composeCcField.classList.toggle('hidden', !ccVal);
+  if (composeToggleCc) {
+    composeToggleCc.setAttribute('aria-expanded', String(!!ccVal));
+    composeToggleCc.classList.toggle('is-active', !!ccVal);
+  }
+  if (composeBccField) composeBccField.classList.toggle('hidden', !bccVal);
+  if (composeToggleBcc) {
+    composeToggleBcc.setAttribute('aria-expanded', String(!!bccVal));
+    composeToggleBcc.classList.toggle('is-active', !!bccVal);
+  }
   if (composeSubjectInput) composeSubjectInput.value = (draft && draft.subject) ? draft.subject : '';
   if (composeBodyInput) composeBodyInput.value = (draft && draft.text) ? draft.text : '';
   resetComposeAttachments();
@@ -2381,11 +2458,13 @@ async function fetchDrafts() {
 async function saveCurrentDraft(silent = true) {
   if (!currentAccount) return false;
   const to = composeToInput ? composeToInput.value.trim() : '';
+  const cc = composeCcInput ? composeCcInput.value.trim() : '';
+  const bcc = composeBccInput ? composeBccInput.value.trim() : '';
   const subject = composeSubjectInput ? composeSubjectInput.value.trim() : '';
   const text = composeBodyInput ? composeBodyInput.value : '';
-  if (!to && !subject && !text.trim()) return false;
+  if (!to && !cc && !bcc && !subject && !text.trim()) return false;
   try {
-    const payload = { id: activeDraftId || undefined, to, subject, text };
+    const payload = { id: activeDraftId || undefined, to, cc, bcc, subject, text };
     draftSavingPromise = fetch('/api/drafts', {
       method: 'POST',
       credentials: 'same-origin',

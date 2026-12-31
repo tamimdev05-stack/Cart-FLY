@@ -10740,3 +10740,47 @@ html[data-theme="dark"] .coveset-logo-dark {
   color: var(--mf-muted);
   flex-shrink: 0;
 }
+
+/* =====================================================================
+ * v5.52: Compose Hidden-by-Default Cc / Bcc Toggles
+ * ===================================================================== */
+.compose-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compose-cc-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.compose-cc-toggle {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mf-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.compose-cc-toggle:hover {
+  background: var(--mf-hover);
+  color: var(--mf-ink);
+}
+
+.compose-cc-toggle.is-active {
+  background: var(--mf-side);
+  border-color: var(--mf-line);
+  color: var(--mf-ink);
+}
+
+.compose-field.hidden {
+  display: none !important;
+}
