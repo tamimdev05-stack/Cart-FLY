@@ -364,6 +364,97 @@ async function getAuthoritativeInbox(env, address) {
 
 const TRASH_RETENTION_MS = 15 * 24 * 60 * 60 * 1000; // 15 days
 const DRAFT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const MAX_EMAIL_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB total per outbound email (strict)
+const MAX_INBOUND_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB safety ceiling per inbound email
+const MAX_EMAIL_ATTACHMENTS_COUNT = 10;
+const BLOCKED_ATTACHMENT_EXTENSIONS = new Set([
+  'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'hta', 'jar', 'dll', 'sys', 'sh', 'php'
+]);
+const UNSAFE_DOWNLOAD_MIMES = new Set([
+  'text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/javascript', 'application/javascript', 'application/xml', 'text/xml'
+]);
+
+function sanitizeAttachmentFilename(rawName) {
+  const base = String(rawName || 'attachment')
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop() || 'attachment';
+  const cleaned = base
+    .replace(/[\r\n\t\0<>:"|?*]/g, '_')
+    .replace(/\.{2,}/g, '.')
+    .trim()
+    .slice(0, 120);
+  return cleaned || 'attachment';
+}
+
+function getAttachmentExtension(filename) {
+  const idx = String(filename || '').lastIndexOf('.');
+  return idx === -1 ? '' : filename.slice(idx + 1).toLowerCase();
+}
+
+function isBlockedAttachmentExt(filename) {
+  const ext = getAttachmentExtension(filename);
+  return ext ? BLOCKED_ATTACHMENT_EXTENSIONS.has(ext) : false;
+}
+
+function getSafeDownloadMime(rawMime) {
+  const clean = String(rawMime || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+  if (!clean || UNSAFE_DOWNLOAD_MIMES.has(clean)) return 'application/octet-stream';
+  return clean;
+}
+
+function uint8ToBase64(bytes) {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8(b64) {
+  const clean = String(b64 || '').replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function deleteMessageAttachmentsR2(env, id) {
+  if (!env || !env.MAIL_R2 || !id) return;
+  try {
+    const prefix = `attachments/${id}/`;
+    const listed = await env.MAIL_R2.list({ prefix });
+    const keys = (listed && Array.isArray(listed.objects)) ? listed.objects.map(o => o.key) : [];
+    for (const key of keys) {
+      await env.MAIL_R2.delete(key).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+async function verifyMessageOwnership(env, address, id) {
+  const cleanAddress = String(address || '').trim().toLowerCase();
+  if (!cleanAddress || !id) return false;
+  if (env.MAIL_DB) {
+    try {
+      const row = await env.MAIL_DB.prepare('SELECT recipient FROM messages WHERE id = ? LIMIT 1').bind(id).first();
+      if (row && row.recipient) {
+        return row.recipient.toLowerCase() === cleanAddress;
+      }
+    } catch (e) {}
+  }
+  // Fallback for legacy KV-only messages
+  for (const key of [`inbox:${cleanAddress}`, `sent:${cleanAddress}`, `trash:${cleanAddress}`]) {
+    try {
+      const raw = await env.MAIL_KV.get(key);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.some(m => m && m.id === id)) return true;
+      }
+    } catch (e) {}
+  }
+  return false;
+}
 
 async function getAuthoritativeDrafts(env, address) {
   if (!address) return [];
@@ -441,6 +532,7 @@ async function deleteMessageArtifacts(env, cleanAddress, id) {
   }
   if (env.MAIL_R2) {
     await env.MAIL_R2.delete(`bodies/${id}.json`).catch(() => {});
+    await deleteMessageAttachmentsR2(env, id);
   }
   try {
     await env.MAIL_KV.delete(`body:${id}`);
@@ -1395,6 +1487,40 @@ export default {
       const intro = (textBody || htmlBody.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().substring(0, 120);
 
       const hasParsedBody = !!(htmlBody || textBody);
+      // Extract real file attachments (ignore inline text/html parts already used as body without a filename)
+      const inboundAttachments = [];
+      if (Array.isArray(parsedEmail.attachments)) {
+        let totalInBytes = 0;
+        for (const att of parsedEmail.attachments) {
+          if (!att || !att.content) continue;
+          if (inboundAttachments.length >= MAX_EMAIL_ATTACHMENTS_COUNT) break;
+          const mime = String(att.mimeType || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+          const hasName = typeof att.filename === 'string' && att.filename.trim().length > 0;
+          if (!hasName && (mime === 'text/plain' || mime === 'text/html')) continue;
+          let bytes = null;
+          if (att.content instanceof Uint8Array) {
+            bytes = att.content;
+          } else if (att.content instanceof ArrayBuffer) {
+            bytes = new Uint8Array(att.content);
+          } else if (typeof att.content === 'string') {
+            bytes = new TextEncoder().encode(att.content);
+          }
+          if (!bytes || bytes.byteLength === 0) continue;
+          if (totalInBytes + bytes.byteLength > MAX_INBOUND_ATTACHMENT_BYTES) continue;
+          totalInBytes += bytes.byteLength;
+          const attId = `att_${inboundAttachments.length + 1}_${Math.random().toString(36).slice(2, 8)}`;
+          const safeName = sanitizeAttachmentFilename(att.filename || `attachment_${inboundAttachments.length + 1}`);
+          inboundAttachments.push({
+            id: attId,
+            filename: safeName,
+            contentType: mime || 'application/octet-stream',
+            size: bytes.byteLength,
+            bytes
+          });
+        }
+      }
+      const inboundAttMeta = inboundAttachments.map(({ id, filename, contentType, size }) => ({ id, filename, contentType, size }));
+
       const parsed = {
         id: msgId,
         subject,
@@ -1408,6 +1534,9 @@ export default {
         intro: intro || '',
         text: textBody,
         html: htmlBody ? [htmlBody] : [],
+        attachments: inboundAttMeta,
+        hasAttachments: inboundAttMeta.length > 0,
+        attachmentCount: inboundAttMeta.length,
         seen: false,
         raw: hasParsedBody ? '' : (rawText.length > 32000 ? rawText.slice(0, 32000) : rawText)
       };
@@ -1419,6 +1548,8 @@ export default {
         subject: parsed.subject.substring(0, 100),
         intro: parsed.intro.substring(0, 120),
         seen: false,
+        hasAttachments: inboundAttMeta.length > 0,
+        attachmentCount: inboundAttMeta.length,
         createdAt: parsed.createdAt,
         timestamp
       };
@@ -1514,17 +1645,24 @@ export default {
         return;
       }
 
-      // 3. Store email body in R2 (10GB free tier when MAIL_R2 is bound) or D1 SQL messages table
+      // 3. Store email body and private attachments in R2 (10GB free tier when MAIL_R2 is bound) or D1 SQL messages table
       let storedBodyInR2 = false;
       if (env.MAIL_R2) {
         try {
+          for (const att of inboundAttachments) {
+            await env.MAIL_R2.put(`attachments/${msgId}/${att.id}`, att.bytes, {
+              httpMetadata: { contentType: getSafeDownloadMime(att.contentType) },
+              customMetadata: { filename: att.filename }
+            });
+          }
           await env.MAIL_R2.put(`bodies/${msgId}.json`, JSON.stringify({
             text: parsed.text || '',
-            html: parsed.html || []
+            html: parsed.html || [],
+            attachments: inboundAttMeta
           }), { httpMetadata: { contentType: 'application/json' } });
           storedBodyInR2 = true;
         } catch (r2Err) {
-          console.warn('R2 body put notice:', r2Err);
+          console.warn('R2 body/attachment put notice:', r2Err);
         }
       }
 
@@ -2304,17 +2442,23 @@ export default {
             message = JSON.parse(rawMsg);
           }
 
-          // Hydrate body from R2 (10GB storage) if MAIL_R2 is bound and D1 holds metadata only
-          if (env.MAIL_R2 && (!message.html || message.html.length === 0) && !message.text) {
+          // Hydrate body & attachment metadata from R2 (10GB private storage) if MAIL_R2 is bound
+          if (env.MAIL_R2) {
             try {
               const r2Obj = await env.MAIL_R2.get(`bodies/${id}.json`);
               if (r2Obj) {
                 const r2Body = await r2Obj.json();
-                if (r2Body.html) message.html = r2Body.html;
-                if (r2Body.text) message.text = r2Body.text;
+                if ((!message.html || message.html.length === 0) && r2Body.html) message.html = r2Body.html;
+                if (!message.text && r2Body.text) message.text = r2Body.text;
+                if (Array.isArray(r2Body.attachments) && r2Body.attachments.length > 0) {
+                  message.attachments = r2Body.attachments;
+                  message.hasAttachments = true;
+                  message.attachmentCount = r2Body.attachments.length;
+                }
               }
             } catch (r2ReadErr) {}
           }
+          if (!Array.isArray(message.attachments)) message.attachments = [];
 
           // On-the-fly PostalMime fallback for emails previously stored as raw/unparsed text
           if ((!message.html || message.html.length === 0 || (message.html[0] && message.html[0].includes('=09'))) && message.raw) {
@@ -2569,7 +2713,45 @@ export default {
         return jsonResponse({ success: true, deleted: true });
       }
 
-      // 6. Source by ID
+      // 6. Private Attachment Download (GET /api/messages/:id/attachments/:attId)
+      const attMatch = pathname.match(/^\/messages\/([^/?]+)\/attachments\/([^/?]+)$/);
+      if (attMatch && method === 'GET') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        const msgId = attMatch[1];
+        const attId = attMatch[2];
+        if (!/^[a-zA-Z0-9_-]{4,80}$/.test(msgId) || !/^[a-zA-Z0-9_-]{4,80}$/.test(attId)) {
+          return jsonResponse({ success: false, error: 'Invalid attachment reference.' }, 400);
+        }
+        const ownsMsg = await verifyMessageOwnership(env, authenticatedAddress, msgId);
+        if (!ownsMsg) {
+          return jsonResponse({ success: false, error: 'Attachment not found.' }, 404);
+        }
+        if (!env.MAIL_R2) {
+          return jsonResponse({ success: false, error: 'Attachment storage unavailable.' }, 503);
+        }
+        const obj = await env.MAIL_R2.get(`attachments/${msgId}/${attId}`);
+        if (!obj) {
+          return jsonResponse({ success: false, error: 'Attachment not found.' }, 404);
+        }
+        const rawFilename = (obj.customMetadata && obj.customMetadata.filename) || 'attachment';
+        const safeName = sanitizeAttachmentFilename(rawFilename);
+        const safeAscii = safeName.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
+        const safeMime = getSafeDownloadMime(obj.httpMetadata && obj.httpMetadata.contentType);
+        return new Response(obj.body, {
+          status: 200,
+          headers: {
+            ...corsHeaders(_currentRequestOrigin),
+            'Content-Type': safeMime,
+            'Content-Disposition': `attachment; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, no-store'
+          }
+        });
+      }
+
+      // 6B. Source by ID
       const srcMatch = pathname.match(/^\/sources\/([^/?]+)$/);
       if (srcMatch && method === 'GET') {
         if (!authenticatedAddress) {
@@ -2604,12 +2786,97 @@ export default {
           return jsonResponse({ success: false, error: `Too many requests from your IP. Try again in ${ipLimit.retryAfterSec}s.` }, 429);
         }
 
-        let body = {};
-        try { body = await request.json(); } catch(e) {
-          return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
-        }
+        const reqContentType = (request.headers.get('content-type') || '').toLowerCase();
+        let to = '';
+        let subject = '';
+        let text = '';
+        let html = '';
+        const outgoingAttachments = []; // { id, filename, contentType, size, bytes, base64 }
 
-        const { to, subject, text, html } = body;
+        if (reqContentType.includes('multipart/form-data')) {
+          let formData = null;
+          try {
+            formData = await request.formData();
+          } catch (e) {
+            return jsonResponse({ success: false, error: 'Invalid multipart upload.' }, 400);
+          }
+          to = String(formData.get('to') || '');
+          subject = String(formData.get('subject') || '');
+          text = String(formData.get('text') || '');
+          html = String(formData.get('html') || '');
+          const rawFiles = formData.getAll('attachments');
+          let totalBytes = 0;
+          for (const entry of rawFiles) {
+            if (!entry || typeof entry === 'string' || typeof entry.arrayBuffer !== 'function') continue;
+            if (outgoingAttachments.length >= MAX_EMAIL_ATTACHMENTS_COUNT) {
+              return jsonResponse({ success: false, error: `Maximum ${MAX_EMAIL_ATTACHMENTS_COUNT} attachments allowed per email.` }, 400);
+            }
+            const safeName = sanitizeAttachmentFilename(entry.name || 'attachment');
+            if (isBlockedAttachmentExt(safeName)) {
+              return jsonResponse({ success: false, error: `File type not allowed for security: ${safeName}` }, 400);
+            }
+            const size = Number(entry.size) || 0;
+            if (size <= 0) continue;
+            if (totalBytes + size > MAX_EMAIL_ATTACHMENT_BYTES) {
+              return jsonResponse({ success: false, error: 'Total attachment size cannot exceed 5 MB per email.' }, 413);
+            }
+            const bytes = new Uint8Array(await entry.arrayBuffer());
+            if (totalBytes + bytes.byteLength > MAX_EMAIL_ATTACHMENT_BYTES) {
+              return jsonResponse({ success: false, error: 'Total attachment size cannot exceed 5 MB per email.' }, 413);
+            }
+            totalBytes += bytes.byteLength;
+            const attId = `att_${outgoingAttachments.length + 1}_${Math.random().toString(36).slice(2, 8)}`;
+            outgoingAttachments.push({
+              id: attId,
+              filename: safeName,
+              contentType: String(entry.type || 'application/octet-stream').split(';')[0].trim().toLowerCase() || 'application/octet-stream',
+              size: bytes.byteLength,
+              bytes,
+              base64: uint8ToBase64(bytes)
+            });
+          }
+        } else {
+          let body = {};
+          try { body = await request.json(); } catch(e) {
+            return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+          }
+          to = body.to;
+          subject = body.subject;
+          text = body.text;
+          html = body.html;
+          if (Array.isArray(body.attachments) && body.attachments.length > 0) {
+            let totalBytes = 0;
+            for (const att of body.attachments) {
+              if (!att || !att.contentBase64) continue;
+              if (outgoingAttachments.length >= MAX_EMAIL_ATTACHMENTS_COUNT) {
+                return jsonResponse({ success: false, error: `Maximum ${MAX_EMAIL_ATTACHMENTS_COUNT} attachments allowed per email.` }, 400);
+              }
+              const safeName = sanitizeAttachmentFilename(att.filename || 'attachment');
+              if (isBlockedAttachmentExt(safeName)) {
+                return jsonResponse({ success: false, error: `File type not allowed for security: ${safeName}` }, 400);
+              }
+              let bytes;
+              try { bytes = base64ToUint8(att.contentBase64); } catch (e) {
+                return jsonResponse({ success: false, error: `Invalid attachment encoding: ${safeName}` }, 400);
+              }
+              if (bytes.byteLength === 0) continue;
+              if (totalBytes + bytes.byteLength > MAX_EMAIL_ATTACHMENT_BYTES) {
+                return jsonResponse({ success: false, error: 'Total attachment size cannot exceed 5 MB per email.' }, 413);
+              }
+              totalBytes += bytes.byteLength;
+              const attId = `att_${outgoingAttachments.length + 1}_${Math.random().toString(36).slice(2, 8)}`;
+              outgoingAttachments.push({
+                id: attId,
+                filename: safeName,
+                contentType: String(att.contentType || 'application/octet-stream').split(';')[0].trim().toLowerCase() || 'application/octet-stream',
+                size: bytes.byteLength,
+                bytes,
+                base64: uint8ToBase64(bytes)
+              });
+            }
+          }
+        }
+        const outgoingAttMeta = outgoingAttachments.map(({ id, filename, contentType, size }) => ({ id, filename, contentType, size }));
         if (!to || typeof to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
           return jsonResponse({ success: false, error: 'Valid recipient email (To) is required.' }, 400);
         }
@@ -2671,24 +2938,39 @@ export default {
           subject: cleanSubject,
           htmlContent: safeHtml
         };
+        if (outgoingAttachments.length > 0) {
+          brevoPayload.attachment = outgoingAttachments.map(a => ({
+            name: a.filename,
+            content: a.base64
+          }));
+        }
 
-        console.log('Outbound email request', { from: senderAddress, to: cleanTo, ip: clientIp, country: clientCountry });
+        console.log('Outbound email request', { from: senderAddress, to: cleanTo, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
 
         let sentProvider = null;
         let providerMessageId = '';
         let sendErrorMsg = '';
 
-        // 1. Primary: Native Cloudflare Email Sending binding (authenticated @mailflux.online / @freelancingaid.online)
+        // 1. Primary: Native Cloudflare Email Sending binding (authenticated @coveset.com)
         if (env.EMAIL && typeof env.EMAIL.send === 'function') {
           try {
-            const cfResult = await env.EMAIL.send({
+            const cfMsg = {
               from: { email: senderAddress, name: senderHandle },
               to: cleanTo,
               replyTo: senderAddress,
               subject: cleanSubject,
               text: cleanText || cleanSubject,
               html: safeHtml
-            });
+            };
+            if (outgoingAttachments.length > 0) {
+              cfMsg.attachments = outgoingAttachments.map(a => ({
+                content: a.base64,
+                filename: a.filename,
+                type: a.contentType || 'application/octet-stream',
+                disposition: 'attachment'
+              }));
+            }
+            const cfResult = await env.EMAIL.send(cfMsg);
             providerMessageId = (cfResult && cfResult.messageId) || '';
             sentProvider = 'cloudflare';
           } catch (cfErr) {
@@ -2735,6 +3017,9 @@ export default {
           intro: cleanText.substring(0, 100),
           text: cleanText,
           html: [safeHtml],
+          attachments: outgoingAttMeta,
+          hasAttachments: outgoingAttMeta.length > 0,
+          attachmentCount: outgoingAttMeta.length,
           clientIp,
           clientCountry,
           createdAt: new Date().toISOString(),
@@ -2747,9 +3032,16 @@ export default {
           let storedSentInR2 = false;
           if (env.MAIL_R2) {
             try {
+              for (const att of outgoingAttachments) {
+                await env.MAIL_R2.put(`attachments/${sentMsgId}/${att.id}`, att.bytes, {
+                  httpMetadata: { contentType: getSafeDownloadMime(att.contentType) },
+                  customMetadata: { filename: att.filename }
+                });
+              }
               await env.MAIL_R2.put(`bodies/${sentMsgId}.json`, JSON.stringify({
                 text: cleanText,
-                html: [safeHtml]
+                html: [safeHtml],
+                attachments: outgoingAttMeta
               }), { httpMetadata: { contentType: 'application/json' } });
               storedSentInR2 = true;
             } catch (r2Err) {}
@@ -2790,6 +3082,8 @@ export default {
             intro: sentRecord.intro,
             createdAt: sentRecord.createdAt,
             timestamp: sentRecord.timestamp,
+            hasAttachments: outgoingAttMeta.length > 0,
+            attachmentCount: outgoingAttMeta.length,
             isSent: true,
             seen: true
           };
@@ -3439,6 +3733,7 @@ export default {
             if (env.MAIL_R2) {
               for (const id of ids) {
                 await env.MAIL_R2.delete(`bodies/${id}.json`).catch(() => {});
+                await deleteMessageAttachmentsR2(env, id);
               }
             }
 
@@ -3601,6 +3896,7 @@ export default {
             const oldIds = (oldRows && Array.isArray(oldRows.results)) ? oldRows.results.map(r => r.id) : [];
             for (const oldId of oldIds) {
               await env.MAIL_R2.delete(`bodies/${oldId}.json`).catch(() => {});
+              await deleteMessageAttachmentsR2(env, oldId);
             }
           } catch (e) {}
         }

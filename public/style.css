@@ -10573,3 +10573,170 @@ html[data-theme="dark"] .coveset-logo-dark {
   opacity: 0.72;
   margin-bottom: 4px;
 }
+
+/* =====================================================================
+ * v5.51: Private R2 Email Attachments (Strict 5 MB Total Per Email)
+ * ===================================================================== */
+.compose-attach-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.compose-attach-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.btn-compose-attach {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--mf-line);
+  background: var(--mf-surface);
+  color: var(--mf-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.btn-compose-attach:hover {
+  background: var(--mf-hover);
+  border-color: var(--mf-line-strong);
+}
+
+.compose-attach-quota {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mf-muted);
+  white-space: nowrap;
+}
+
+.compose-attach-quota.is-near-limit {
+  color: var(--mf-danger, #c62828);
+}
+
+.compose-attach-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.compose-attach-list.hidden {
+  display: none !important;
+}
+
+.compose-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 8px 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--mf-line);
+  background: var(--mf-side);
+  color: var(--mf-ink);
+  font-size: 12px;
+}
+
+.compose-attach-name {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.compose-attach-size {
+  color: var(--mf-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.compose-attach-remove {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mf-muted);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.compose-attach-remove:hover {
+  background: var(--mf-danger-bg, rgba(198, 40, 40, 0.12));
+  color: var(--mf-danger, #c62828);
+}
+
+.msg-att-indicator {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mf-muted);
+  margin-right: 2px;
+}
+
+.reader-attachments-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--mf-line);
+}
+
+.reader-attachments-bar.hidden {
+  display: none !important;
+}
+
+.reader-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--mf-line);
+  background: var(--mf-surface);
+  color: var(--mf-ink);
+  text-decoration: none;
+  font-size: 12.5px;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.reader-attachment-chip:hover {
+  background: var(--mf-hover);
+  border-color: var(--mf-line-strong);
+}
+
+.reader-att-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.reader-att-size {
+  color: var(--mf-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.reader-att-dl {
+  color: var(--mf-muted);
+  flex-shrink: 0;
+}

@@ -4,8 +4,8 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '8mb' }));
+app.use(express.urlencoded({ extended: true, limit: '8mb' }));
 
 // Global CORS Middleware
 app.use((req, res, next) => {
@@ -82,8 +82,18 @@ async function forwardToBackend(req, res) {
       );
       res.setHeader('Set-Cookie', localCookies);
     }
-    const data = await response.json().catch(() => ({}));
-    return res.status(response.status).json(data);
+    const upstreamCt = response.headers.get('content-type') || '';
+    if (upstreamCt.includes('application/json')) {
+      const data = await response.json().catch(() => ({}));
+      return res.status(response.status).json(data);
+    }
+    res.status(response.status);
+    ['content-type', 'content-disposition', 'x-content-type-options', 'cache-control'].forEach((h) => {
+      const v = response.headers.get(h);
+      if (v) res.setHeader(h, v);
+    });
+    const buf = Buffer.from(await response.arrayBuffer());
+    return res.send(buf);
   } catch (error) {
     return res.status(500).json({ success: false, error: error.message });
   }

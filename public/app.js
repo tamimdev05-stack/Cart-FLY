@@ -167,6 +167,106 @@ const composeToInput = document.getElementById('composeToInput');
 const composeSubjectInput = document.getElementById('composeSubjectInput');
 const composeBodyInput = document.getElementById('composeBodyInput');
 const composeSubmitBtn = document.getElementById('composeSubmitBtn');
+const composeAttachBtn = document.getElementById('composeAttachBtn');
+const composeFileInput = document.getElementById('composeFileInput');
+const composeAttachQuota = document.getElementById('composeAttachQuota');
+const composeAttachList = document.getElementById('composeAttachList');
+const readerAttachmentsBar = document.getElementById('readerAttachmentsBar');
+
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB strict total per email
+const MAX_ATTACHMENTS_COUNT = 10;
+const BLOCKED_ATT_EXTS = new Set([
+  'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'hta', 'jar', 'dll', 'sys', 'sh', 'php'
+]);
+let composeAttachments = [];
+
+function getComposeAttachmentsBytes() {
+  return composeAttachments.reduce((sum, f) => sum + (f.size || 0), 0);
+}
+
+function resetComposeAttachments() {
+  composeAttachments = [];
+  if (composeFileInput) composeFileInput.value = '';
+  renderComposeAttachments();
+}
+
+function renderComposeAttachments() {
+  const totalBytes = getComposeAttachmentsBytes();
+  if (composeAttachQuota) {
+    const usedText = totalBytes > 0 ? formatStorageSize(totalBytes) : '0';
+    composeAttachQuota.textContent = `${usedText} / 5 MB`;
+    composeAttachQuota.classList.toggle('is-near-limit', totalBytes >= 4 * 1024 * 1024);
+  }
+  if (!composeAttachList) return;
+  if (composeAttachments.length === 0) {
+    composeAttachList.innerHTML = '';
+    composeAttachList.classList.add('hidden');
+    return;
+  }
+  composeAttachList.classList.remove('hidden');
+  composeAttachList.innerHTML = '';
+  composeAttachments.forEach((file, idx) => {
+    const chip = document.createElement('div');
+    chip.className = 'compose-attach-chip';
+    chip.innerHTML = `
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+      </svg>
+      <span class="compose-attach-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+      <span class="compose-attach-size">${formatStorageSize(file.size)}</span>
+      <button type="button" class="compose-attach-remove" aria-label="Remove attachment" title="Remove">&times;</button>
+    `;
+    const rmBtn = chip.querySelector('.compose-attach-remove');
+    if (rmBtn) {
+      rmBtn.addEventListener('click', () => {
+        composeAttachments.splice(idx, 1);
+        renderComposeAttachments();
+      });
+    }
+    composeAttachList.appendChild(chip);
+  });
+}
+
+function addComposeFiles(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  let total = getComposeAttachmentsBytes();
+  let rejectedSize = false;
+  let rejectedType = '';
+  let rejectedCount = false;
+
+  for (const file of Array.from(fileList)) {
+    if (!file || !file.name) continue;
+    const extIdx = file.name.lastIndexOf('.');
+    const ext = extIdx !== -1 ? file.name.slice(extIdx + 1).toLowerCase() : '';
+    if (ext && BLOCKED_ATT_EXTS.has(ext)) {
+      rejectedType = file.name;
+      continue;
+    }
+    if (composeAttachments.length >= MAX_ATTACHMENTS_COUNT) {
+      rejectedCount = true;
+      break;
+    }
+    if (total + file.size > MAX_ATTACHMENT_BYTES) {
+      rejectedSize = true;
+      continue;
+    }
+    if (file.size <= 0) continue;
+    composeAttachments.push(file);
+    total += file.size;
+  }
+
+  if (composeFileInput) composeFileInput.value = '';
+  renderComposeAttachments();
+
+  if (rejectedSize) {
+    showToast('Total attachment size cannot exceed 5 MB per email.', { duration: 4000 });
+  } else if (rejectedType) {
+    showToast(`File type blocked for security: ${rejectedType}`, { duration: 4000 });
+  } else if (rejectedCount) {
+    showToast(`Maximum ${MAX_ATTACHMENTS_COUNT} attachments allowed per email.`, { duration: 4000 });
+  }
+}
 
 // Cloud Storage Elements (10 GB R2 Pool · 60-day retention)
 const sidebarStorageWidget = document.getElementById('sidebarStorageWidget');
@@ -783,6 +883,13 @@ function setupEventHandlers() {
     });
   }
 
+  if (composeAttachBtn && composeFileInput) {
+    composeAttachBtn.addEventListener('click', () => composeFileInput.click());
+    composeFileInput.addEventListener('change', (e) => {
+      if (e.target && e.target.files) addComposeFiles(e.target.files);
+    });
+  }
+
   [composeToInput, composeSubjectInput, composeBodyInput].forEach((inputEl) => {
     if (inputEl) {
       inputEl.addEventListener('input', scheduleDraftSave);
@@ -791,10 +898,14 @@ function setupEventHandlers() {
 
   async function closeComposeModal(saveIfDirty = true) {
     clearDraftTimer();
+    const hadAttachments = composeAttachments.length > 0;
     if (saveIfDirty && currentAccount && hasComposeContent()) {
       const saved = await saveCurrentDraft(true);
-      if (saved) showToast('Draft saved');
+      if (saved) {
+        showToast(hadAttachments ? 'Draft saved (attachments are not saved in drafts)' : 'Draft saved');
+      }
     }
+    resetComposeAttachments();
     if (composeModal) {
       composeModal.classList.add('hidden');
       composeModal.classList.remove('is-fullscreen');
@@ -805,11 +916,12 @@ function setupEventHandlers() {
   async function discardComposeDraft() {
     clearDraftTimer();
     const idToDelete = activeDraftId;
-    const hadContent = hasComposeContent();
+    const hadContent = hasComposeContent() || composeAttachments.length > 0;
     activeDraftId = null;
     if (composeToInput) composeToInput.value = '';
     if (composeSubjectInput) composeSubjectInput.value = '';
     if (composeBodyInput) composeBodyInput.value = '';
+    resetComposeAttachments();
     setDraftStatusText('');
     if (composeModal) {
       composeModal.classList.add('hidden');
@@ -863,6 +975,11 @@ function setupEventHandlers() {
         return;
       }
 
+      if (getComposeAttachmentsBytes() > MAX_ATTACHMENT_BYTES) {
+        showToast('Total attachment size cannot exceed 5 MB per email.');
+        return;
+      }
+
       if (composeSubmitBtn) {
         composeSubmitBtn.disabled = true;
         composeSubmitBtn.innerHTML = '<span>Sending...</span>';
@@ -870,12 +987,27 @@ function setupEventHandlers() {
 
       try {
         clearDraftTimer();
-        const res = await fetch('/api/send-email', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ to, subject, text })
-        });
+        let res;
+        if (composeAttachments.length > 0) {
+          const fd = new FormData();
+          fd.append('to', to);
+          fd.append('subject', subject);
+          fd.append('text', text);
+          composeAttachments.forEach(file => fd.append('attachments', file, file.name));
+          res = await fetch('/api/send-email', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: authHeaders(),
+            body: fd
+          });
+        } else {
+          res = await fetch('/api/send-email', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ to, subject, text })
+          });
+        }
 
         const data = await res.json().catch(() => ({}));
 
@@ -2022,6 +2154,37 @@ function renderMessageDetails(msg) {
     }
   }
 
+  if (readerAttachmentsBar) {
+    const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
+    if (atts.length === 0) {
+      readerAttachmentsBar.innerHTML = '';
+      readerAttachmentsBar.classList.add('hidden');
+    } else {
+      readerAttachmentsBar.classList.remove('hidden');
+      readerAttachmentsBar.innerHTML = '';
+      atts.forEach(att => {
+        if (!att || !att.id) return;
+        const link = document.createElement('a');
+        link.className = 'reader-attachment-chip';
+        link.href = `/api/messages/${encodeURIComponent(msg.id)}/attachments/${encodeURIComponent(att.id)}`;
+        link.setAttribute('download', att.filename || 'attachment');
+        link.innerHTML = `
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+          </svg>
+          <span class="reader-att-name" title="${escapeHtml(att.filename || 'attachment')}">${escapeHtml(att.filename || 'attachment')}</span>
+          <span class="reader-att-size">${formatStorageSize(att.size || 0)}</span>
+          <svg class="reader-att-dl" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        `;
+        readerAttachmentsBar.appendChild(link);
+      });
+    }
+  }
+
   let html = msg.html && msg.html.length > 0 ? (Array.isArray(msg.html) ? msg.html.join('') : msg.html) : '';
   if (!html && msg.text) {
     html = `<pre style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: pre-wrap; padding: 24px; color: #1e293b; word-break: break-word; line-height: 1.65;">${linkify(escapeHtml(msg.text))}</pre>`;
@@ -2175,6 +2338,7 @@ function openComposeWithDraft(draft = null, cursorStart = false) {
   if (composeToInput) composeToInput.value = (draft && draft.to) ? draft.to : '';
   if (composeSubjectInput) composeSubjectInput.value = (draft && draft.subject) ? draft.subject : '';
   if (composeBodyInput) composeBodyInput.value = (draft && draft.text) ? draft.text : '';
+  resetComposeAttachments();
   if (composeDraftStatus) composeDraftStatus.textContent = activeDraftId ? 'Draft loaded' : '';
   if (composeModal) composeModal.classList.remove('hidden');
   setTimeout(() => {
@@ -2442,12 +2606,17 @@ function renderMessagesList(filterText = '') {
       `;
     }
 
+    const attIconHtml = (msg.hasAttachments || msg.attachmentCount > 0)
+      ? `<span class="msg-att-indicator" title="${msg.attachmentCount || 1} attachment${(msg.attachmentCount || 1) === 1 ? '' : 's'}" aria-label="Has attachment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg></span>`
+      : '';
+
     card.innerHTML = `
       <div class="msg-avatar-pill${isSentCard ? ' sent-avatar' : ''}">${initial}</div>
       <div class="msg-item-details">
         <div class="msg-row-top">
           <span class="msg-from-name" title="${escapeHtml(contactName)}">${escapeHtml(contactName)}</span>
           <div class="msg-time-wrap">
+            ${attIconHtml}
             <span class="msg-time-label">${timeStr}</span>
             ${!msg.seen && !isSentCard && !isTrash ? '<span class="unread-glow-dot" title="Unread"></span>' : ''}
           </div>

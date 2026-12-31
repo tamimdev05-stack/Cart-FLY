@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.50">
+  <link rel="stylesheet" href="/style.css?v=5.51">
   <script src="/boot.js?v=5.43"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -655,6 +655,7 @@
                 </div>
                 <div class="reader-meta-date" id="messageDate">Time</div>
               </div>
+              <div id="readerAttachmentsBar" class="reader-attachments-bar hidden" aria-label="Attachments"></div>
             </div>
 
             <div class="reader-body">
@@ -1197,6 +1198,21 @@
             <textarea id="composeBodyInput" class="compose-textarea" placeholder="Write your message here..." required rows="7"></textarea>
           </div>
 
+          <!-- Attachments (max 5 MB total per email) -->
+          <div class="compose-attach-section">
+            <div class="compose-attach-toolbar">
+              <button type="button" id="composeAttachBtn" class="btn-compose-attach" title="Attach files (max 5 MB total)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+                </svg>
+                <span>Attach files</span>
+              </button>
+              <input type="file" id="composeFileInput" multiple hidden />
+              <span id="composeAttachQuota" class="compose-attach-quota">0 / 5 MB</span>
+            </div>
+            <div id="composeAttachList" class="compose-attach-list hidden"></div>
+          </div>
+
           <!-- Footer Actions -->
           <div class="compose-modal-footer">
             <span id="composeDraftStatus" class="compose-draft-status" aria-live="polite"></span>
@@ -1415,6 +1431,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.50"></script>
+  <script src="/app.js?v=5.51"></script>
 </body>
 </html>
