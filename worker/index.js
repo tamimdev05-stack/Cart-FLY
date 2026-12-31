@@ -1816,7 +1816,7 @@ export default {
       method === 'GET' &&
       !url.pathname.startsWith('/api/') &&
       url.pathname !== '/api' &&
-      /^\/(?:u\/[a-z0-9_-]+(?:\/(?:inbox|sent|settings)(?:\/[a-z0-9_-]+)?)?|signin|login|create|signup)\/?$/i.test(url.pathname)
+      /^\/(?:u\/[a-z0-9_-]+(?:\/(?:inbox|sent|drafts|trash|settings)(?:\/[a-z0-9_-]+)?)?|signin|login|create|signup)\/?$/i.test(url.pathname)
     ) {
       return rawEnv.ASSETS.fetch(new Request(new URL('/', url.origin), { method: 'GET', headers: request.headers }));
     }
