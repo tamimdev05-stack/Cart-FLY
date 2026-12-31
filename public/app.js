@@ -759,9 +759,12 @@ function setupEventHandlers() {
       });
     }
 
-    // Keyboard shortcut: Press '/' or 'Ctrl+K' to focus search
+    // Keyboard shortcut: Press '/' or 'Ctrl+K' to focus search (never hijack Compose or contenteditable typing)
     document.addEventListener('keydown', (e) => {
-      if ((e.key === '/' || (e.ctrlKey && e.key.toLowerCase() === 'k')) && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+      const activeEl = document.activeElement;
+      const isEditing = !!(activeEl && (activeEl.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName)));
+      const isComposeOpen = composeModal && !composeModal.classList.contains('hidden');
+      if ((e.key === '/' || (e.ctrlKey && e.key.toLowerCase() === 'k')) && !isEditing && !isComposeOpen) {
         if (inboxWorkspace && !inboxWorkspace.classList.contains('hidden')) {
           e.preventDefault();
           topSearchInput.focus();
@@ -1197,7 +1200,7 @@ function setupEventHandlers() {
     composeLinkApplyBtn.addEventListener('click', applyLink);
     composeLinkUrlInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); applyLink(); }
-      if (e.key === 'Escape') { e.preventDefault(); composeLinkBar.classList.add('hidden'); restoreRteSelection(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); composeLinkBar.classList.add('hidden'); restoreRteSelection(); }
     });
   }
 
@@ -1295,14 +1298,14 @@ function setupEventHandlers() {
   if (composeCloseBtn) composeCloseBtn.addEventListener('click', () => closeComposeModal(true));
   if (composeCancelBtn) composeCancelBtn.addEventListener('click', () => discardComposeDraft());
 
-  if (composeModal) {
-    composeModal.addEventListener('click', (e) => {
-      if (e.target === composeModal) closeComposeModal(true);
-    });
-  }
-
+  // Do NOT close Compose on stray backdrop clicks or text-selection drags outside the card
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && composeModal && !composeModal.classList.contains('hidden')) {
+      if (composeLinkBar && !composeLinkBar.classList.contains('hidden')) {
+        composeLinkBar.classList.add('hidden');
+        restoreRteSelection();
+        return;
+      }
       closeComposeModal(true);
     }
   });
