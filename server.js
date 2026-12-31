@@ -104,7 +104,7 @@ app.use('/api', forwardToBackend);
 app.use('/.netlify/functions/api', forwardToBackend);
 
 // Clean URLs for standalone public SEO pages
-['features', 'about', 'privacy', 'terms'].forEach((page) => {
+['features', 'pricing', 'about', 'privacy', 'terms', 'refund'].forEach((page) => {
   app.get([`/${page}`, `/${page}/`], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', `${page}.html`));
   });
