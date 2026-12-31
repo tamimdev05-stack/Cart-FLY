@@ -3403,59 +3403,11 @@ export default {
               sentProvider = 'resend';
             } else {
               sendErrorMsg = resendData.message || resendData.error?.message || sendErrorMsg || 'Resend failed to deliver message';
-              console.warn('Resend failed, attempting SMTP2GO fallback:', resendRes.status, sendErrorMsg);
+              console.warn('Resend failed:', resendRes.status, sendErrorMsg);
             }
           } catch (resendErr) {
             sendErrorMsg = (resendErr && resendErr.message) || sendErrorMsg || 'Resend network error';
-            console.warn('Resend exception, attempting SMTP2GO fallback:', sendErrorMsg);
-          }
-        }
-
-        // 4. Fallback: SMTP2GO v3 API (200/day, 1,000/mo forever-free) when SMTP2GO_API_KEY is configured
-        if (!sentProvider && env.SMTP2GO_API_KEY) {
-          try {
-            const smtpSender = senderAddress.endsWith('@coveset.com')
-              ? `${senderDisplayName} <${senderAddress}>`
-              : `${senderDisplayName} <${env.SMTP2GO_SENDER_EMAIL || 'noreply@coveset.com'}>`;
-            const smtpPayload = {
-              sender: smtpSender,
-              to: parsedTo.valid,
-              subject: cleanSubject,
-              text_body: outboundText,
-              html_body: outboundHtml,
-              custom_headers: [{ header: 'Reply-To', value: senderAddress }]
-            };
-            if (parsedCc.valid.length > 0) smtpPayload.cc = parsedCc.valid;
-            if (parsedBcc.valid.length > 0) smtpPayload.bcc = parsedBcc.valid;
-            if (outgoingAttachments.length > 0) {
-              smtpPayload.attachments = outgoingAttachments.map(a => ({
-                filename: a.filename,
-                fileblob: a.base64,
-                mimetype: a.contentType || 'application/octet-stream'
-              }));
-            }
-            const smtpRes = await fetch('https://api.smtp2go.com/v3/email/send', {
-              method: 'POST',
-              headers: {
-                'X-Smtp2go-Api-Key': env.SMTP2GO_API_KEY,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-              },
-              body: JSON.stringify(smtpPayload)
-            });
-            const smtpData = await smtpRes.json().catch(() => ({}));
-            const succeeded = Number(smtpData?.data?.succeeded || 0);
-            if (smtpRes.ok && succeeded > 0) {
-              providerMessageId = String(smtpData?.data?.email_id || '');
-              sentProvider = 'smtp2go';
-            } else {
-              const failErr = smtpData?.data?.failures?.[0] || smtpData?.data?.error || '';
-              sendErrorMsg = String(failErr || sendErrorMsg || 'SMTP2GO failed to deliver message');
-              console.warn('SMTP2GO failed:', smtpRes.status, sendErrorMsg);
-            }
-          } catch (smtpErr) {
-            sendErrorMsg = (smtpErr && smtpErr.message) || sendErrorMsg || 'SMTP2GO network error';
-            console.warn('SMTP2GO exception:', sendErrorMsg);
+            console.warn('Resend exception:', sendErrorMsg);
           }
         }
 
