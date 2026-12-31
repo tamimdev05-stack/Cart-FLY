@@ -10547,3 +10547,29 @@ html[data-theme="dark"] .coveset-logo-dark {
     display: none !important;
   }
 }
+
+/* =====================================================================
+ * v5.50: Custom Self-Hosted Trash Icon (currentColor Masked PNG)
+ * Automatically inherits ink/muted colors across Light & Dark themes.
+ * ===================================================================== */
+.trash-mask-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: url('/trash-icon.png?v=5.50') center / contain no-repeat;
+  mask: url('/trash-icon.png?v=5.50') center / contain no-repeat;
+}
+
+.trash-mask-icon.trash-mask-drawer {
+  width: 19px;
+  height: 19px;
+}
+
+.trash-mask-icon.trash-mask-empty {
+  width: 38px;
+  height: 38px;
+  opacity: 0.72;
+  margin-bottom: 4px;
+}

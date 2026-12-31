@@ -2350,11 +2350,12 @@ function renderMessagesList(filterText = '') {
     const emptyDesc = currentList.length === 0
       ? (isDrafts ? 'Messages you start composing stay here for 30 days before auto-deletion.' : (isTrash ? 'Deleted emails stay here for 15 days before permanent removal.' : (isSent ? 'Emails you compose and send will be kept here.' : 'Emails sent to your address will appear here instantly.')))
       : 'Try adjusting your search.';
+    const emptyGraphic = isTrash
+      ? '<span class="trash-mask-icon trash-mask-empty" aria-hidden="true"></span>'
+      : `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${emptyIcon}</svg>`;
     messagesContainer.innerHTML = `
       <div class="empty-state-list">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-          ${emptyIcon}
-        </svg>
+        ${emptyGraphic}
         <h4>${emptyTitle}</h4>
         <p>${emptyDesc}</p>
       </div>
