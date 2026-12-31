@@ -1652,6 +1652,20 @@ function renderActiveSession() {
     }
   }
 
+  const settingsPlanBadge = document.getElementById('settingsPlanBadge');
+  const settingsPlanDesc = document.getElementById('settingsPlanDesc');
+  const settingsUpgradeLink = document.getElementById('settingsUpgradeLink');
+  if (settingsPlanBadge && settingsPlanDesc) {
+    const isPro = Boolean(currentAccount && (currentAccount.plan === 'pro' || (currentAccount.billing && currentAccount.billing.plan === 'pro')));
+    settingsPlanBadge.textContent = isPro ? 'Coveset Pro' : 'Free';
+    settingsPlanDesc.textContent = isPro
+      ? '15 MB attachments, 1-year retention, unlimited saved accounts, and priority support.'
+      : '5 MB attachments, 60-day rolling retention, up to 3 saved accounts.';
+    if (settingsUpgradeLink) {
+      settingsUpgradeLink.textContent = isPro ? 'View plan' : 'Upgrade to Pro';
+    }
+  }
+
   // Workspace View
   const shouldOpenSettings = /\/settings\/?$/i.test(location.pathname || '');
   const settingsViewEl = document.getElementById('settingsView');

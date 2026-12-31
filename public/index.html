@@ -930,8 +930,18 @@
             <div class="settings-tab-panel" id="settingsPanelAccount">
               <header class="settings-panel-header">
                 <h2>Account</h2>
-                <p>Manage your active session or permanently delete this mailbox.</p>
+                <p>Manage your plan, active session, or permanently delete this mailbox.</p>
               </header>
+
+              <div class="settings-card">
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Plan: <span id="settingsPlanBadge">Free</span></div>
+                    <div class="settings-row-desc" id="settingsPlanDesc">5 MB attachments, 60-day rolling retention, up to 3 saved accounts.</div>
+                  </div>
+                  <a href="/pricing" id="settingsUpgradeLink" class="settings-outline-btn" style="text-decoration:none;display:inline-flex;align-items:center;">Upgrade to Pro</a>
+                </div>
+              </div>
 
               <div class="settings-card">
                 <div class="settings-row-between">
@@ -1558,6 +1568,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.61"></script>
+  <script src="/app.js?v=5.62"></script>
 </body>
 </html>

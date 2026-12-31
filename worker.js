@@ -365,9 +365,124 @@ async function getAuthoritativeInbox(env, address) {
 const TRASH_RETENTION_MS = 15 * 24 * 60 * 60 * 1000; // 15 days
 const DRAFT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const SENT_ATTACHMENT_RETENTION_MS = 15 * 24 * 60 * 60 * 1000; // 15 days for Sent attachments only
-const MAX_EMAIL_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB total per outbound email (strict)
+const MAX_EMAIL_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB total per outbound email (Free plan)
+const PRO_EMAIL_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB total per outbound email (Coveset Pro)
 const MAX_INBOUND_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB safety ceiling per inbound email
 const MAX_EMAIL_ATTACHMENTS_COUNT = 10;
+
+// Paddle Billing (Live) public catalog IDs
+const PADDLE_PRO_PRODUCT_ID = 'pro_01mb6q6r3171zzgq80syxryywf';
+const PADDLE_PRO_MONTHLY_PRICE_ID = 'pri_01mb6q7dsr751bxg4ekzprrb7a';
+const PADDLE_PRO_ANNUAL_PRICE_ID = 'pri_01mb6q7rh7r3yn9xn6n14kfm5m';
+const PADDLE_PRO_PRICE_IDS = new Set([PADDLE_PRO_MONTHLY_PRICE_ID, PADDLE_PRO_ANNUAL_PRICE_ID]);
+const PADDLE_ACTIVE_STATUSES = new Set(['active', 'trialing']);
+const PRO_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // 1 year retention for active Pro mailboxes
+
+async function ensureSubscriptionsTable(env) {
+  if (!env.MAIL_DB) return false;
+  try {
+    await env.MAIL_DB.prepare(`
+      CREATE TABLE IF NOT EXISTS subscriptions (
+        user_email TEXT PRIMARY KEY,
+        paddle_customer_id TEXT,
+        paddle_subscription_id TEXT,
+        price_id TEXT,
+        plan TEXT NOT NULL DEFAULT 'free',
+        status TEXT NOT NULL DEFAULT 'inactive',
+        current_period_end TEXT,
+        updated_at INTEGER NOT NULL
+      )
+    `).run();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function buildBillingSummary(row) {
+  const status = row && row.status ? String(row.status).toLowerCase() : 'inactive';
+  const isPro = Boolean(row && row.plan === 'pro' && PADDLE_ACTIVE_STATUSES.has(status));
+  const plan = isPro ? 'pro' : 'free';
+  return {
+    plan,
+    status: isPro ? status : (row ? status : 'free'),
+    priceId: row ? (row.price_id || null) : null,
+    subscriptionId: row ? (row.paddle_subscription_id || null) : null,
+    currentPeriodEnd: row ? (row.current_period_end || null) : null,
+    limits: isPro
+      ? { maxAttachmentBytes: PRO_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null }
+      : { maxAttachmentBytes: MAX_EMAIL_ATTACHMENT_BYTES, retentionDays: 60, maxSavedAccounts: 3 }
+  };
+}
+
+async function getAccountBilling(env, address) {
+  if (!env.MAIL_DB || !address) return buildBillingSummary(null);
+  try {
+    await ensureSubscriptionsTable(env);
+    const row = await env.MAIL_DB.prepare(
+      'SELECT * FROM subscriptions WHERE user_email = ? LIMIT 1'
+    ).bind(String(address).trim().toLowerCase()).first();
+    return buildBillingSummary(row);
+  } catch (e) {
+    return buildBillingSummary(null);
+  }
+}
+
+async function getActiveProEmailSet(env) {
+  const proSet = new Set();
+  if (!env.MAIL_DB) return proSet;
+  try {
+    await ensureSubscriptionsTable(env);
+    const res = await env.MAIL_DB.prepare(
+      "SELECT user_email FROM subscriptions WHERE plan = 'pro' AND status IN ('active', 'trialing')"
+    ).all();
+    for (const r of (res?.results || [])) {
+      if (r && r.user_email) proSet.add(String(r.user_email).trim().toLowerCase());
+    }
+  } catch (e) {}
+  return proSet;
+}
+
+async function verifyPaddleWebhookSignature(rawBody, sigHeader, secret) {
+  if (!secret || typeof secret !== 'string') return { ok: false, reason: 'missing_secret' };
+  if (!sigHeader || typeof sigHeader !== 'string') return { ok: false, reason: 'missing_header' };
+  let ts = '';
+  const signatures = [];
+  for (const part of sigHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const k = part.slice(0, eq).trim();
+    const v = part.slice(eq + 1).trim();
+    if (k === 'ts') ts = v;
+    if (k === 'h1' && /^[0-9a-f]{64}$/i.test(v)) signatures.push(v.toLowerCase());
+  }
+  if (!ts || !/^\d{9,12}$/.test(ts) || signatures.length === 0) {
+    return { ok: false, reason: 'malformed_header' };
+  }
+  const tsSec = Number(ts);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - tsSec) > 300) {
+    return { ok: false, reason: 'stale_timestamp' };
+  }
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const macBuf = await crypto.subtle.sign('HMAC', key, enc.encode(`${ts}:${rawBody}`));
+  const computedHex = Array.from(new Uint8Array(macBuf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  for (const sig of signatures) {
+    if (timingSafeEqualStr(computedHex, sig)) {
+      return { ok: true };
+    }
+  }
+  return { ok: false, reason: 'signature_mismatch' };
+}
 const BLOCKED_ATTACHMENT_EXTENSIONS = new Set([
   'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'hta', 'jar', 'dll', 'sys', 'sh', 'php'
 ]);
@@ -1839,6 +1954,85 @@ export default {
         });
       }
 
+      // 0. Paddle Billing Webhook (HMAC-SHA256 verified, server-to-server)
+      if (pathname === '/webhooks/paddle' && method === 'POST') {
+        const secret = env.PADDLE_WEBHOOK_SECRET || '';
+        if (!secret) {
+          return jsonResponse({ success: false, error: 'Webhook secret not configured.' }, 503);
+        }
+        const rawBody = await request.text();
+        const sigHeader = request.headers.get('paddle-signature') || request.headers.get('Paddle-Signature') || '';
+        const sigCheck = await verifyPaddleWebhookSignature(rawBody, sigHeader, secret);
+        if (!sigCheck.ok) {
+          return jsonResponse({ success: false, error: 'Invalid webhook signature.' }, 401);
+        }
+        let evt = null;
+        try { evt = JSON.parse(rawBody); } catch (e) {
+          return jsonResponse({ success: false, error: 'Invalid webhook JSON.' }, 400);
+        }
+        const eventType = String(evt?.event_type || '');
+        const data = evt?.data || {};
+        if (!env.MAIL_DB) {
+          return jsonResponse({ success: false, error: 'Database unavailable.' }, 500);
+        }
+        await ensureSubscriptionsTable(env);
+
+        const subId = eventType.startsWith('subscription.')
+          ? String(data.id || '')
+          : String(data.subscription_id || '');
+        const custId = data.customer_id ? String(data.customer_id) : null;
+        const firstItem = Array.isArray(data.items) && data.items[0] ? data.items[0] : null;
+        const priceId = firstItem?.price?.id ? String(firstItem.price.id) : (firstItem?.price_id ? String(firstItem.price_id) : null);
+        const rawCustomEmail = data?.custom_data?.accountEmail || data?.custom_data?.email || '';
+        let userEmail = String(rawCustomEmail || '').trim().toLowerCase();
+
+        // Fallback lookup by subscription_id or customer_id on renewal/update/cancel events
+        if (!userEmail && (subId || custId)) {
+          try {
+            const existing = subId
+              ? await env.MAIL_DB.prepare('SELECT user_email FROM subscriptions WHERE paddle_subscription_id = ? LIMIT 1').bind(subId).first()
+              : await env.MAIL_DB.prepare('SELECT user_email FROM subscriptions WHERE paddle_customer_id = ? LIMIT 1').bind(custId).first();
+            if (existing && existing.user_email) userEmail = String(existing.user_email).trim().toLowerCase();
+          } catch (e) {}
+        }
+
+        if (userEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail) && isAllowedAddress(userEmail)) {
+          const periodEnd = data?.current_billing_period?.ends_at || null;
+          let status = null;
+          let plan = null;
+          if (eventType === 'subscription.created' || eventType === 'subscription.activated' || eventType === 'subscription.updated' || eventType === 'subscription.resumed') {
+            status = String(data.status || 'active').toLowerCase();
+            plan = (PADDLE_ACTIVE_STATUSES.has(status) && (!priceId || PADDLE_PRO_PRICE_IDS.has(priceId))) ? 'pro' : 'free';
+          } else if (eventType === 'subscription.paused') {
+            status = 'paused';
+            plan = 'free';
+          } else if (eventType === 'subscription.canceled') {
+            status = 'canceled';
+            plan = 'free';
+          } else if (eventType === 'transaction.completed') {
+            if (!priceId || PADDLE_PRO_PRICE_IDS.has(priceId)) {
+              status = 'active';
+              plan = 'pro';
+            }
+          }
+          if (status && plan) {
+            await env.MAIL_DB.prepare(`
+              INSERT INTO subscriptions (user_email, paddle_customer_id, paddle_subscription_id, price_id, plan, status, current_period_end, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(user_email) DO UPDATE SET
+                paddle_customer_id = COALESCE(excluded.paddle_customer_id, subscriptions.paddle_customer_id),
+                paddle_subscription_id = COALESCE(NULLIF(excluded.paddle_subscription_id, ''), subscriptions.paddle_subscription_id),
+                price_id = COALESCE(excluded.price_id, subscriptions.price_id),
+                plan = excluded.plan,
+                status = excluded.status,
+                current_period_end = COALESCE(excluded.current_period_end, subscriptions.current_period_end),
+                updated_at = excluded.updated_at
+            `).bind(userEmail, custId, subId || null, priceId, plan, status, periodEnd, Date.now()).run();
+          }
+        }
+        return jsonResponse({ success: true, received: true, eventType });
+      }
+
       // 1. Domains endpoint (new accounts strictly on coveset.com; legacy mailflux.online & freelancingaid.online still log in)
       if (pathname === '/domains' && method === 'GET') {
         return jsonResponse({
@@ -2364,12 +2558,25 @@ export default {
             });
           }
         }
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const pubAcc = buildPublicAccount(authenticatedAddress, activeAcc, gdriveData);
+        pubAcc.plan = billing.plan;
+        pubAcc.billing = billing;
         return jsonResponse({
           success: true,
           authenticated: true,
-          account: buildPublicAccount(authenticatedAddress, activeAcc, gdriveData),
+          account: pubAcc,
           savedAccounts
         }, 200, setCookieHdr);
+      }
+
+      // 3D-2. Billing Status (authenticated)
+      if (pathname === '/billing/status' && method === 'GET') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        }
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        return jsonResponse({ success: true, billing });
       }
 
       // 3E. Logout (revokes server session & removes from HttpOnly vault cookie)
@@ -2896,6 +3103,9 @@ export default {
         let text = '';
         let html = '';
         const outgoingAttachments = []; // { id, filename, contentType, size, bytes, base64 }
+        const senderBilling = await getAccountBilling(env, authenticatedAddress);
+        const maxAttBytes = senderBilling.plan === 'pro' ? PRO_EMAIL_ATTACHMENT_BYTES : MAX_EMAIL_ATTACHMENT_BYTES;
+        const maxAttMb = Math.round(maxAttBytes / (1024 * 1024));
 
         if (reqContentType.includes('multipart/form-data')) {
           let formData = null;
@@ -2923,12 +3133,12 @@ export default {
             }
             const size = Number(entry.size) || 0;
             if (size <= 0) continue;
-            if (totalBytes + size > MAX_EMAIL_ATTACHMENT_BYTES) {
-              return jsonResponse({ success: false, error: 'Total attachment size cannot exceed 5 MB per email.' }, 413);
+            if (totalBytes + size > maxAttBytes) {
+              return jsonResponse({ success: false, error: `Total attachment size cannot exceed ${maxAttMb} MB per email on your current plan.` }, 413);
             }
             const bytes = new Uint8Array(await entry.arrayBuffer());
-            if (totalBytes + bytes.byteLength > MAX_EMAIL_ATTACHMENT_BYTES) {
-              return jsonResponse({ success: false, error: 'Total attachment size cannot exceed 5 MB per email.' }, 413);
+            if (totalBytes + bytes.byteLength > maxAttBytes) {
+              return jsonResponse({ success: false, error: `Total attachment size cannot exceed ${maxAttMb} MB per email on your current plan.` }, 413);
             }
             totalBytes += bytes.byteLength;
             const attId = `att_${outgoingAttachments.length + 1}_${Math.random().toString(36).slice(2, 8)}`;
@@ -2968,8 +3178,8 @@ export default {
                 return jsonResponse({ success: false, error: `Invalid attachment encoding: ${safeName}` }, 400);
               }
               if (bytes.byteLength === 0) continue;
-              if (totalBytes + bytes.byteLength > MAX_EMAIL_ATTACHMENT_BYTES) {
-                return jsonResponse({ success: false, error: 'Total attachment size cannot exceed 5 MB per email.' }, 413);
+              if (totalBytes + bytes.byteLength > maxAttBytes) {
+                return jsonResponse({ success: false, error: `Total attachment size cannot exceed ${maxAttMb} MB per email on your current plan.` }, 413);
               }
               totalBytes += bytes.byteLength;
               const attId = `att_${outgoingAttachments.length + 1}_${Math.random().toString(36).slice(2, 8)}`;
@@ -4041,9 +4251,11 @@ export default {
           console.warn('30-day drafts cleanup error:', draftErr.message);
         }
 
-        // 0C. 15-day Sent attachments auto-cleanup (keeps Sent email body for 60 days!)
+        // 0C. 15-day Sent attachments auto-cleanup (keeps Sent email body for 60 days; active Pro retains 365 days!)
+        const activeProEmails = await getActiveProEmailSet(env);
         let deletedSentAttsCount = 0;
         const sentAttCutoffTs = Date.now() - SENT_ATTACHMENT_RETENTION_MS;
+        const proCutoffTs = Date.now() - PRO_RETENTION_MS;
         if (env.MAIL_R2) {
           try {
             const oldSentRows = await env.MAIL_DB.prepare(
@@ -4051,6 +4263,8 @@ export default {
             ).bind(sentAttCutoffTs).all();
             for (const sRow of (oldSentRows?.results || [])) {
               if (!sRow || !sRow.id) continue;
+              const recAddr = String(sRow.recipient || '').trim().toLowerCase();
+              if (recAddr && activeProEmails.has(recAddr)) continue;
               try {
                 const bodyObj = await env.MAIL_R2.get(`bodies/${sRow.id}.json`);
                 if (bodyObj) {
@@ -4073,6 +4287,8 @@ export default {
             ).all();
             for (const sListRow of (sentListRows?.results || [])) {
               try {
+                const sOwner = String(sListRow.k || '').replace(/^sent:/, '').trim().toLowerCase();
+                if (sOwner && activeProEmails.has(sOwner)) continue;
                 const arr = JSON.parse(sListRow.v || '[]');
                 if (!Array.isArray(arr) || arr.length === 0) continue;
                 let changed = false;
@@ -4095,13 +4311,21 @@ export default {
           }
         }
 
-        // 1. Delete R2 objects for expired messages if MAIL_R2 is bound
+        // 1. Delete R2 objects for expired messages if MAIL_R2 is bound (active Pro retains 365 days)
         if (env.MAIL_R2) {
           try {
             const oldRows = await env.MAIL_DB.prepare(
-              'SELECT id FROM messages WHERE timestamp < ? LIMIT 500'
+              'SELECT id, recipient, timestamp FROM messages WHERE timestamp < ? LIMIT 500'
             ).bind(cutoffTs).all();
-            const oldIds = (oldRows && Array.isArray(oldRows.results)) ? oldRows.results.map(r => r.id) : [];
+            const oldIds = (oldRows && Array.isArray(oldRows.results))
+              ? oldRows.results
+                  .filter(r => {
+                    const rec = String(r.recipient || '').trim().toLowerCase();
+                    if (rec && activeProEmails.has(rec)) return Number(r.timestamp || 0) < proCutoffTs;
+                    return true;
+                  })
+                  .map(r => r.id)
+              : [];
             for (const oldId of oldIds) {
               await env.MAIL_R2.delete(`bodies/${oldId}.json`).catch(() => {});
               await deleteMessageAttachmentsR2(env, oldId);
@@ -4109,10 +4333,12 @@ export default {
           } catch (e) {}
         }
 
-        // 2. Delete messages older than 60 days from D1
-        const delMsgs = await env.MAIL_DB.prepare(
-          'DELETE FROM messages WHERE timestamp < ?'
-        ).bind(cutoffTs).run();
+        // 2. Delete messages older than 60 days from D1 (skip active Pro unless > 365 days)
+        const delMsgs = activeProEmails.size === 0
+          ? await env.MAIL_DB.prepare('DELETE FROM messages WHERE timestamp < ?').bind(cutoffTs).run()
+          : await env.MAIL_DB.prepare(
+              `DELETE FROM messages WHERE timestamp < ? OR (timestamp < ? AND LOWER(recipient) NOT IN (${Array.from(activeProEmails).map(() => '?').join(',')}))`
+            ).bind(proCutoffTs, cutoffTs, ...Array.from(activeProEmails)).run();
 
         // 3. Clean expired body:*, rate-limit, and session keys from kv_store
         await env.MAIL_DB.prepare(
@@ -4127,9 +4353,11 @@ export default {
           try {
             const arr = JSON.parse(row.v || '[]');
             if (!Array.isArray(arr) || arr.length === 0) continue;
+            const ownerAddr = String(row.k || '').replace(/^(inbox|sent):/, '').trim().toLowerCase();
+            const effectiveCutoff = (ownerAddr && activeProEmails.has(ownerAddr)) ? proCutoffTs : cutoffTs;
             const filtered = arr.filter(m => {
               const t = m.timestamp || (m.createdAt ? new Date(m.createdAt).getTime() : Date.now());
-              return t >= cutoffTs;
+              return t >= effectiveCutoff;
             });
             if (filtered.length !== arr.length) {
               await env.MAIL_DB.prepare(
