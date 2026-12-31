@@ -176,6 +176,102 @@ const readerBccLine = document.getElementById('readerBccLine');
 const readerBccAddress = document.getElementById('readerBccAddress');
 const composeSubjectInput = document.getElementById('composeSubjectInput');
 const composeBodyInput = document.getElementById('composeBodyInput');
+const composeEditor = document.getElementById('composeEditor');
+const composeRteToolbar = document.getElementById('composeRteToolbar');
+const rteBlockSelect = document.getElementById('rteBlockSelect');
+const rteFontSelect = document.getElementById('rteFontSelect');
+const rteSizeSelect = document.getElementById('rteSizeSelect');
+const rteForeColor = document.getElementById('rteForeColor');
+const rteBackColor = document.getElementById('rteBackColor');
+const rteForeBar = document.getElementById('rteForeBar');
+const rteBackBar = document.getElementById('rteBackBar');
+const rteQuoteBtn = document.getElementById('rteQuoteBtn');
+const rteCodeBtn = document.getElementById('rteCodeBtn');
+const rteLinkBtn = document.getElementById('rteLinkBtn');
+const rteUnlinkBtn = document.getElementById('rteUnlinkBtn');
+const composeLinkBar = document.getElementById('composeLinkBar');
+const composeLinkUrlInput = document.getElementById('composeLinkUrlInput');
+const composeLinkApplyBtn = document.getElementById('composeLinkApplyBtn');
+const composeLinkCancelBtn = document.getElementById('composeLinkCancelBtn');
+let savedRteRange = null;
+
+function sanitizeComposeHtml(rawHtml) {
+  if (!rawHtml) return '';
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(`<div>${rawHtml}</div>`, 'text/html');
+    const root = doc.body.firstChild;
+    if (!root) return '';
+    const forbidTags = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base', 'svg', 'math', 'noscript', 'template'];
+    forbidTags.forEach(tag => root.querySelectorAll(tag).forEach(el => el.remove()));
+    root.querySelectorAll('*').forEach(el => {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = String(attr.value || '').trim();
+        if (name.startsWith('on') || name === 'srcdoc' || name === 'id' || name === 'class') {
+          el.removeAttribute(attr.name);
+        } else if (name === 'href' || name === 'src') {
+          const compact = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+          if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact)) {
+            el.setAttribute(attr.name, '#');
+          } else if (name === 'href' && !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
+            el.setAttribute(attr.name, '#');
+          }
+        } else if (name === 'style') {
+          const cleaned = val
+            .replace(/expression\s*\([^)]*\)/gi, '')
+            .replace(/position\s*:\s*(?:fixed|absolute|sticky)\s*;?/gi, '')
+            .replace(/url\s*\([^)]*\)/gi, '')
+            .trim();
+          if (cleaned) el.setAttribute('style', cleaned);
+          else el.removeAttribute('style');
+        }
+      }
+      if (el.tagName === 'A') {
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+    return root.innerHTML.trim();
+  } catch (e) {
+    return escapeHtml(String(rawHtml).replace(/<[^>]*>/g, ''));
+  }
+}
+
+function getComposePlainText() {
+  if (composeEditor) {
+    const raw = (composeEditor.innerText || '').replace(/\u00a0/g, ' ');
+    return raw.trim();
+  }
+  return composeBodyInput ? composeBodyInput.value.trim() : '';
+}
+
+function getComposeHtml() {
+  if (composeEditor) {
+    const raw = sanitizeComposeHtml(composeEditor.innerHTML || '');
+    const stripped = raw.replace(/<br\s*\/?>/gi, '').replace(/&nbsp;/gi, ' ').replace(/<[^>]*>/g, '').trim();
+    return stripped ? raw : '';
+  }
+  return '';
+}
+
+function syncComposeHiddenTextarea() {
+  if (composeBodyInput) composeBodyInput.value = getComposePlainText();
+}
+
+function setComposeContent(html = '', plainText = '') {
+  if (composeEditor) {
+    if (html) {
+      composeEditor.innerHTML = sanitizeComposeHtml(html);
+    } else if (plainText) {
+      composeEditor.innerHTML = escapeHtml(plainText).replace(/\n/g, '<br>');
+    } else {
+      composeEditor.innerHTML = '';
+    }
+  }
+  if (composeBodyInput) composeBodyInput.value = plainText || getComposePlainText();
+  if (composeLinkBar) composeLinkBar.classList.add('hidden');
+}
 const composeSubmitBtn = document.getElementById('composeSubmitBtn');
 const composeAttachBtn = document.getElementById('composeAttachBtn');
 const composeFileInput = document.getElementById('composeFileInput');
@@ -509,7 +605,8 @@ function setupEventHandlers() {
         id: null,
         to: fromAddr,
         subject: replySubj,
-        text: `\n\n--- On ${sentTime}, ${fromAddr} wrote ---\n${quoted}`
+        text: `\n\n--- On ${sentTime}, ${fromAddr} wrote ---\n${quoted}`,
+        html: `<p><br></p><div style="color:#696969;font-size:12.5px;margin-top:12px;">On ${escapeHtml(sentTime)}, ${escapeHtml(fromAddr)} wrote:</div><blockquote style="margin:6px 0 0;padding:4px 0 4px 12px;border-left:2px solid #dcdcd8;color:#696969;">${escapeHtml(activeLoadedMessage.text || '').replace(/\n/g, '<br>')}</blockquote>`
       }, true);
     });
   }
@@ -888,7 +985,7 @@ function setupEventHandlers() {
     const cc = composeCcInput ? composeCcInput.value.trim() : '';
     const bcc = composeBccInput ? composeBccInput.value.trim() : '';
     const subject = composeSubjectInput ? composeSubjectInput.value.trim() : '';
-    const text = composeBodyInput ? composeBodyInput.value.trim() : '';
+    const text = getComposePlainText();
     return Boolean(to || cc || bcc || subject || text);
   }
 
@@ -933,7 +1030,210 @@ function setupEventHandlers() {
     });
   }
 
-  [composeToInput, composeCcInput, composeBccInput, composeSubjectInput, composeBodyInput].forEach((inputEl) => {
+  // Rich Text Editor Toolbar Wiring (zero external deps, CSP-safe)
+  function saveRteSelection() {
+    if (!composeEditor) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0) {
+      const range = sel.getRangeAt(0);
+      if (composeEditor.contains(range.commonAncestorContainer)) {
+        savedRteRange = range.cloneRange();
+      }
+    }
+  }
+
+  function restoreRteSelection() {
+    if (!composeEditor) return;
+    composeEditor.focus();
+    if (savedRteRange) {
+      const sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(savedRteRange);
+      }
+    }
+  }
+
+  function execRteCmd(cmd, value = null) {
+    if (!composeEditor) return;
+    restoreRteSelection();
+    try {
+      document.execCommand('styleWithCSS', false, true);
+      document.execCommand(cmd, false, value);
+    } catch (e) {}
+    saveRteSelection();
+    syncComposeHiddenTextarea();
+    updateRteActiveStates();
+    scheduleDraftSave();
+  }
+
+  function updateRteActiveStates() {
+    if (!composeRteToolbar || !composeEditor) return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !composeEditor.contains(sel.anchorNode)) return;
+    composeRteToolbar.querySelectorAll('[data-rte-cmd]').forEach(btn => {
+      const cmd = btn.getAttribute('data-rte-cmd');
+      if (['undo', 'redo', 'removeFormat', 'insertHorizontalRule', 'indent', 'outdent'].includes(cmd)) return;
+      try {
+        btn.classList.toggle('is-active', document.queryCommandState(cmd));
+      } catch (e) {}
+    });
+  }
+
+  if (composeRteToolbar) {
+    composeRteToolbar.querySelectorAll('[data-rte-cmd]').forEach(btn => {
+      btn.addEventListener('mousedown', (e) => {
+        saveRteSelection();
+        e.preventDefault();
+      });
+      btn.addEventListener('click', () => {
+        const cmd = btn.getAttribute('data-rte-cmd');
+        if (cmd) execRteCmd(cmd);
+      });
+    });
+  }
+
+  if (rteBlockSelect) {
+    rteBlockSelect.addEventListener('mousedown', saveRteSelection);
+    rteBlockSelect.addEventListener('change', () => {
+      execRteCmd('formatBlock', rteBlockSelect.value);
+    });
+  }
+
+  if (rteFontSelect) {
+    rteFontSelect.addEventListener('mousedown', saveRteSelection);
+    rteFontSelect.addEventListener('change', () => {
+      execRteCmd('fontName', rteFontSelect.value);
+    });
+  }
+
+  if (rteSizeSelect) {
+    rteSizeSelect.addEventListener('mousedown', saveRteSelection);
+    rteSizeSelect.addEventListener('change', () => {
+      execRteCmd('fontSize', rteSizeSelect.value);
+    });
+  }
+
+  if (rteForeColor) {
+    rteForeColor.addEventListener('mousedown', saveRteSelection);
+    rteForeColor.addEventListener('input', () => {
+      if (rteForeBar) rteForeBar.style.background = rteForeColor.value;
+      execRteCmd('foreColor', rteForeColor.value);
+    });
+  }
+
+  if (rteBackColor) {
+    rteBackColor.addEventListener('mousedown', saveRteSelection);
+    rteBackColor.addEventListener('input', () => {
+      if (rteBackBar) rteBackBar.style.background = rteBackColor.value;
+      try {
+        restoreRteSelection();
+        document.execCommand('styleWithCSS', false, true);
+        if (!document.execCommand('hiliteColor', false, rteBackColor.value)) {
+          document.execCommand('backColor', false, rteBackColor.value);
+        }
+        saveRteSelection();
+        syncComposeHiddenTextarea();
+        scheduleDraftSave();
+      } catch (e) {}
+    });
+  }
+
+  if (rteQuoteBtn) {
+    rteQuoteBtn.addEventListener('mousedown', (e) => { saveRteSelection(); e.preventDefault(); });
+    rteQuoteBtn.addEventListener('click', () => execRteCmd('formatBlock', 'BLOCKQUOTE'));
+  }
+
+  if (rteCodeBtn) {
+    rteCodeBtn.addEventListener('mousedown', (e) => { saveRteSelection(); e.preventDefault(); });
+    rteCodeBtn.addEventListener('click', () => {
+      restoreRteSelection();
+      const sel = window.getSelection();
+      const selected = sel ? sel.toString() : '';
+      const safe = escapeHtml(selected || 'code');
+      execRteCmd('insertHTML', `<code style="font-family:'JetBrains Mono',monospace;background:#f1f1ef;color:#171717;padding:1px 5px;border-radius:4px;font-size:0.92em;">${safe}</code>&nbsp;`);
+    });
+  }
+
+  if (rteLinkBtn && composeLinkBar && composeLinkUrlInput) {
+    rteLinkBtn.addEventListener('mousedown', (e) => { saveRteSelection(); e.preventDefault(); });
+    rteLinkBtn.addEventListener('click', () => {
+      composeLinkBar.classList.remove('hidden');
+      composeLinkUrlInput.value = 'https://';
+      setTimeout(() => { composeLinkUrlInput.focus(); composeLinkUrlInput.select(); }, 20);
+    });
+  }
+
+  if (composeLinkCancelBtn && composeLinkBar) {
+    composeLinkCancelBtn.addEventListener('click', () => {
+      composeLinkBar.classList.add('hidden');
+      restoreRteSelection();
+    });
+  }
+
+  if (composeLinkApplyBtn && composeLinkBar && composeLinkUrlInput) {
+    const applyLink = () => {
+      let url = (composeLinkUrlInput.value || '').trim();
+      if (!url) {
+        composeLinkBar.classList.add('hidden');
+        return;
+      }
+      if (!/^(https?:|mailto:|tel:)/i.test(url)) {
+        url = 'https://' + url;
+      }
+      if (!/^(https?:|mailto:|tel:)/i.test(url)) {
+        showToast('Only http://, https://, or mailto: links are allowed.');
+        return;
+      }
+      composeLinkBar.classList.add('hidden');
+      restoreRteSelection();
+      const sel = window.getSelection();
+      if (sel && sel.isCollapsed) {
+        execRteCmd('insertHTML', `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`);
+      } else {
+        execRteCmd('createLink', url);
+      }
+    };
+    composeLinkApplyBtn.addEventListener('click', applyLink);
+    composeLinkUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); applyLink(); }
+      if (e.key === 'Escape') { e.preventDefault(); composeLinkBar.classList.add('hidden'); restoreRteSelection(); }
+    });
+  }
+
+  if (rteUnlinkBtn) {
+    rteUnlinkBtn.addEventListener('mousedown', (e) => { saveRteSelection(); e.preventDefault(); });
+    rteUnlinkBtn.addEventListener('click', () => execRteCmd('unlink'));
+  }
+
+  if (composeEditor) {
+    composeEditor.addEventListener('input', () => {
+      syncComposeHiddenTextarea();
+      scheduleDraftSave();
+    });
+    composeEditor.addEventListener('keyup', () => { saveRteSelection(); updateRteActiveStates(); });
+    composeEditor.addEventListener('mouseup', () => { saveRteSelection(); updateRteActiveStates(); });
+    composeEditor.addEventListener('paste', (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const html = cd.getData('text/html');
+      if (html) {
+        e.preventDefault();
+        const cleaned = sanitizeComposeHtml(html);
+        document.execCommand('insertHTML', false, cleaned);
+        syncComposeHiddenTextarea();
+        scheduleDraftSave();
+      }
+    });
+  }
+  document.addEventListener('selectionchange', () => {
+    if (composeModal && !composeModal.classList.contains('hidden')) {
+      saveRteSelection();
+      updateRteActiveStates();
+    }
+  });
+
+  [composeToInput, composeCcInput, composeBccInput, composeSubjectInput].forEach((inputEl) => {
     if (inputEl) {
       inputEl.addEventListener('input', scheduleDraftSave);
     }
@@ -965,7 +1265,7 @@ function setupEventHandlers() {
     if (composeCcInput) composeCcInput.value = '';
     if (composeBccInput) composeBccInput.value = '';
     if (composeSubjectInput) composeSubjectInput.value = '';
-    if (composeBodyInput) composeBodyInput.value = '';
+    setComposeContent('', '');
     if (composeCcField) composeCcField.classList.add('hidden');
     if (composeBccField) composeBccField.classList.add('hidden');
     if (composeToggleCc) { composeToggleCc.setAttribute('aria-expanded', 'false'); composeToggleCc.classList.remove('is-active'); }
@@ -1019,7 +1319,9 @@ function setupEventHandlers() {
       const cc = composeCcInput ? composeCcInput.value.trim() : '';
       const bcc = composeBccInput ? composeBccInput.value.trim() : '';
       const subject = composeSubjectInput.value.trim();
-      const text = composeBodyInput.value.trim();
+      syncComposeHiddenTextarea();
+      const text = getComposePlainText();
+      const html = getComposeHtml();
 
       if (!to || !to.includes('@')) {
         showToast('Please enter a valid recipient email address.');
@@ -1046,6 +1348,7 @@ function setupEventHandlers() {
           if (bcc) fd.append('bcc', bcc);
           fd.append('subject', subject);
           fd.append('text', text);
+          if (html) fd.append('html', html);
           composeAttachments.forEach(file => fd.append('attachments', file, file.name));
           res = await fetch('/api/send-email', {
             method: 'POST',
@@ -1058,7 +1361,7 @@ function setupEventHandlers() {
             method: 'POST',
             credentials: 'same-origin',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ to, cc, bcc, subject, text })
+            body: JSON.stringify({ to, cc, bcc, subject, text, html })
           });
         }
 
@@ -1077,6 +1380,7 @@ function setupEventHandlers() {
         showToast('Message sent successfully!');
         await closeComposeModal(false);
         composeForm.reset();
+        setComposeContent('', '');
         await fetchSentMessages();
         if (currentFolder === 'sent' || currentFolder === 'drafts') {
           renderMessagesList(getSearchQuery());
@@ -2414,18 +2718,22 @@ function openComposeWithDraft(draft = null, cursorStart = false) {
     composeToggleBcc.classList.toggle('is-active', !!bccVal);
   }
   if (composeSubjectInput) composeSubjectInput.value = (draft && draft.subject) ? draft.subject : '';
-  if (composeBodyInput) composeBodyInput.value = (draft && draft.text) ? draft.text : '';
+  setComposeContent((draft && draft.html) ? draft.html : '', (draft && draft.text) ? draft.text : '');
   resetComposeAttachments();
   if (composeDraftStatus) composeDraftStatus.textContent = activeDraftId ? 'Draft loaded' : '';
   if (composeModal) composeModal.classList.remove('hidden');
   setTimeout(() => {
-    if (cursorStart && composeBodyInput) {
-      composeBodyInput.focus();
-      composeBodyInput.setSelectionRange(0, 0);
+    if (cursorStart && composeEditor) {
+      composeEditor.focus();
+      const range = document.createRange();
+      range.setStart(composeEditor, 0);
+      range.collapse(true);
+      const sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(range); }
     } else if (composeToInput && !composeToInput.value) {
       composeToInput.focus();
-    } else if (composeBodyInput) {
-      composeBodyInput.focus();
+    } else if (composeEditor) {
+      composeEditor.focus();
     }
   }, 80);
 }
@@ -2461,10 +2769,11 @@ async function saveCurrentDraft(silent = true) {
   const cc = composeCcInput ? composeCcInput.value.trim() : '';
   const bcc = composeBccInput ? composeBccInput.value.trim() : '';
   const subject = composeSubjectInput ? composeSubjectInput.value.trim() : '';
-  const text = composeBodyInput ? composeBodyInput.value : '';
-  if (!to && !cc && !bcc && !subject && !text.trim()) return false;
+  const text = getComposePlainText();
+  const html = getComposeHtml();
+  if (!to && !cc && !bcc && !subject && !text && !html) return false;
   try {
-    const payload = { id: activeDraftId || undefined, to, cc, bcc, subject, text };
+    const payload = { id: activeDraftId || undefined, to, cc, bcc, subject, text, html };
     draftSavingPromise = fetch('/api/drafts', {
       method: 'POST',
       credentials: 'same-origin',

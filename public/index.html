@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.52">
+  <link rel="stylesheet" href="/style.css?v=5.53">
   <script src="/boot.js?v=5.43"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -1220,10 +1220,113 @@
             </div>
           </div>
 
-          <!-- Message Body -->
+          <!-- Message Body (Rich Text Editor) -->
           <div class="compose-field compose-body-wrap">
-            <label class="compose-label" for="composeBodyInput">Message</label>
-            <textarea id="composeBodyInput" class="compose-textarea" placeholder="Write your message here..." required rows="7"></textarea>
+            <label class="compose-label" for="composeEditor">Message</label>
+            <div class="compose-editor-shell">
+              <div class="compose-rte-toolbar" id="composeRteToolbar" role="toolbar" aria-label="Formatting options">
+                <button type="button" class="rte-btn" data-rte-cmd="undo" title="Undo (Ctrl+Z)" aria-label="Undo">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                </button>
+                <button type="button" class="rte-btn" data-rte-cmd="redo" title="Redo (Ctrl+Y)" aria-label="Redo">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"></polyline><path d="M4 20v-7a4 4 0 0 1 4-4h12"></path></svg>
+                </button>
+                <span class="rte-sep" aria-hidden="true"></span>
+
+                <select id="rteBlockSelect" class="rte-select" title="Text style" aria-label="Text style">
+                  <option value="P">Normal</option>
+                  <option value="H1">Heading 1</option>
+                  <option value="H2">Heading 2</option>
+                  <option value="H3">Heading 3</option>
+                  <option value="BLOCKQUOTE">Quote</option>
+                  <option value="PRE">Code block</option>
+                </select>
+
+                <select id="rteFontSelect" class="rte-select" title="Font family" aria-label="Font family">
+                  <option value="Inter, Arial, sans-serif">Sans</option>
+                  <option value="Georgia, serif">Serif</option>
+                  <option value="'JetBrains Mono', monospace">Mono</option>
+                  <option value="Tahoma, sans-serif">Tahoma</option>
+                  <option value="'Trebuchet MS', sans-serif">Trebuchet</option>
+                </select>
+
+                <select id="rteSizeSelect" class="rte-select rte-select-sm" title="Font size" aria-label="Font size">
+                  <option value="2">Small</option>
+                  <option value="3" selected>Normal</option>
+                  <option value="4">Large</option>
+                  <option value="5">Huge</option>
+                </select>
+                <span class="rte-sep" aria-hidden="true"></span>
+
+                <button type="button" class="rte-btn rte-txt" data-rte-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+                <button type="button" class="rte-btn rte-txt" data-rte-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+                <button type="button" class="rte-btn rte-txt" data-rte-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><span style="text-decoration:underline;">U</span></button>
+                <button type="button" class="rte-btn rte-txt" data-rte-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><span style="text-decoration:line-through;">S</span></button>
+
+                <label class="rte-color-btn" title="Text color" aria-label="Text color">
+                  <span class="rte-color-glyph">A</span>
+                  <span class="rte-color-bar" id="rteForeBar"></span>
+                  <input type="color" id="rteForeColor" value="#171717" aria-label="Choose text color" />
+                </label>
+                <label class="rte-color-btn" title="Highlight color" aria-label="Highlight color">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l-6 6v3h9l3-3"></path><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>
+                  <span class="rte-color-bar rte-hl-bar" id="rteBackBar"></span>
+                  <input type="color" id="rteBackColor" value="#fef08a" aria-label="Choose highlight color" />
+                </label>
+                <span class="rte-sep" aria-hidden="true"></span>
+
+                <button type="button" class="rte-btn" data-rte-cmd="justifyLeft" title="Align left" aria-label="Align left">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg>
+                </button>
+                <button type="button" class="rte-btn" data-rte-cmd="justifyCenter" title="Align center" aria-label="Align center">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="6" y1="12" x2="18" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+                </button>
+                <button type="button" class="rte-btn" data-rte-cmd="justifyRight" title="Align right" aria-label="Align right">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="9" y1="12" x2="21" y2="12"></line><line x1="6" y1="18" x2="21" y2="18"></line></svg>
+                </button>
+                <span class="rte-sep" aria-hidden="true"></span>
+
+                <button type="button" class="rte-btn" data-rte-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"></line><line x1="9" y1="12" x2="20" y2="12"></line><line x1="9" y1="18" x2="20" y2="18"></line><circle cx="4.5" cy="6" r="1.2" fill="currentColor"></circle><circle cx="4.5" cy="12" r="1.2" fill="currentColor"></circle><circle cx="4.5" cy="18" r="1.2" fill="currentColor"></circle></svg>
+                </button>
+                <button type="button" class="rte-btn" data-rte-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="6" x2="21" y2="6"></line><line x1="10" y1="12" x2="21" y2="12"></line><line x1="10" y1="18" x2="21" y2="18"></line><path d="M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path></svg>
+                </button>
+                <button type="button" class="rte-btn" data-rte-cmd="outdent" title="Decrease indent" aria-label="Decrease indent">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 8 3 12 7 16"></polyline><line x1="21" y1="6" x2="11" y2="6"></line><line x1="21" y1="12" x2="11" y2="12"></line><line x1="21" y1="18" x2="11" y2="18"></line></svg>
+                </button>
+                <button type="button" class="rte-btn" data-rte-cmd="indent" title="Increase indent" aria-label="Increase indent">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8 7 12 3 16"></polyline><line x1="21" y1="6" x2="11" y2="6"></line><line x1="21" y1="12" x2="11" y2="12"></line><line x1="21" y1="18" x2="11" y2="18"></line></svg>
+                </button>
+                <span class="rte-sep" aria-hidden="true"></span>
+
+                <button type="button" class="rte-btn" id="rteQuoteBtn" title="Quote" aria-label="Blockquote">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2H4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2h4"></path><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2h-4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2h4"></path></svg>
+                </button>
+                <button type="button" class="rte-btn" id="rteCodeBtn" title="Inline code" aria-label="Inline code">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                </button>
+                <button type="button" class="rte-btn" data-rte-cmd="insertHorizontalRule" title="Insert divider line" aria-label="Insert horizontal line">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"></line></svg>
+                </button>
+                <button type="button" class="rte-btn" id="rteLinkBtn" title="Insert link" aria-label="Insert link">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+                </button>
+                <button type="button" class="rte-btn" id="rteUnlinkBtn" title="Remove link" aria-label="Remove link">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M5.16 11.75l-1.72 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg>
+                </button>
+                <button type="button" class="rte-btn rte-txt" data-rte-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting">Tx</button>
+              </div>
+
+              <div id="composeLinkBar" class="compose-link-bar hidden">
+                <input type="text" id="composeLinkUrlInput" placeholder="https://example.com or mailto:name@domain.com" autocomplete="off" />
+                <button type="button" id="composeLinkApplyBtn" class="rte-link-apply">Apply</button>
+                <button type="button" id="composeLinkCancelBtn" class="rte-link-cancel">Cancel</button>
+              </div>
+
+              <div id="composeEditor" class="compose-rich-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Email message body" data-placeholder="Write your message here..."></div>
+              <textarea id="composeBodyInput" hidden></textarea>
+            </div>
           </div>
 
           <!-- Attachments (max 5 MB total per email) -->
@@ -1459,6 +1562,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.52"></script>
+  <script src="/app.js?v=5.53"></script>
 </body>
 </html>

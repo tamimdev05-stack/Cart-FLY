@@ -403,6 +403,40 @@ function getSafeDownloadMime(rawMime) {
   return clean;
 }
 
+function sanitizeOutboundHtml(rawHtml) {
+  let html = String(rawHtml || '').slice(0, 200000);
+  if (!html) return '';
+  // Remove high-risk elements including their inner contents
+  html = html.replace(/<\s*(script|style|iframe|object|embed|form|svg|math|noscript|template|head|title)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+  // Remove stray self-closing or unclosed dangerous tags
+  html = html.replace(/<\s*\/?\s*(script|style|iframe|object|embed|form|input|button|textarea|select|meta|link|base|svg|math|noscript|template|frame|frameset)\b[^>]*>/gi, '');
+  // Strip inline event handlers (onclick=, onerror=, etc.)
+  html = html.replace(/\s+on[a-z0-9_-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  // Neutralize javascript:, vbscript:, and dangerous data: URLs in href/src
+  html = html.replace(/\s+(href|src|xlink:href)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, attr, full, q1, q2, uq) => {
+    const val = String(q1 ?? q2 ?? uq ?? '').trim();
+    const compact = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+    if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact)) {
+      return ` ${attr}="#"`;
+    }
+    if (attr.toLowerCase() === 'href' && !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
+      return ` ${attr}="#"`;
+    }
+    return m;
+  });
+  // Strip risky CSS position/expression inside style attributes
+  html = html.replace(/\sstyle\s*=\s*("([^"]*)"|'([^']*)')/gi, (m, full, s1, s2) => {
+    const styleVal = String(s1 ?? s2 ?? '')
+      .replace(/expression\s*\([^)]*\)/gi, '')
+      .replace(/url\s*\(\s*['"]?\s*(?:javascript:|vbscript:|data:)[^)]*\)/gi, '')
+      .replace(/position\s*:\s*(?:fixed|absolute|sticky)\s*;?/gi, '')
+      .replace(/z-index\s*:\s*[^;]+;?/gi, '')
+      .trim();
+    return styleVal ? ` style="${styleVal.replace(/"/g, '&quot;')}"` : '';
+  });
+  return html;
+}
+
 function parseRecipientList(raw) {
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   let parts = [];
@@ -2690,11 +2724,12 @@ export default {
         const bcc = String(body.bcc || '').trim().slice(0, 500);
         const subject = String(body.subject || '').trim().slice(0, 250);
         const text = String(body.text || '').slice(0, 100000);
+        const html = body.html ? sanitizeOutboundHtml(String(body.html || '')) : '';
         const rawId = typeof body.id === 'string' ? body.id.trim() : '';
         const draftKey = `drafts:${authenticatedAddress}`;
         const drafts = await getAuthoritativeDrafts(env, authenticatedAddress);
 
-        if (!to && !cc && !bcc && !subject && !text.trim()) {
+        if (!to && !cc && !bcc && !subject && !text.trim() && !html.replace(/<[^>]*>/g, '').trim()) {
           if (rawId) {
             const next = drafts.filter(d => d.id !== rawId);
             if (next.length !== drafts.length) {
@@ -2718,6 +2753,7 @@ export default {
           bcc,
           subject,
           text,
+          html,
           updatedTs: nowTs,
           updatedAt: new Date(nowTs).toISOString(),
           expiresAt: new Date(nowTs + DRAFT_RETENTION_MS).toISOString()
@@ -2973,13 +3009,15 @@ export default {
 
         const cleanSubject = (typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 200) : '(No Subject)';
         const cleanText = typeof text === 'string' ? text.slice(0, 50000) : '';
-        const cleanHtml = typeof html === 'string' ? html.slice(0, 50000) : '';
+        const cleanHtml = typeof html === 'string' ? sanitizeOutboundHtml(html.slice(0, 200000)) : '';
 
         const senderAddress = authenticatedAddress;
         const senderHandle = senderAddress.split('@')[0] || 'User';
         const senderDisplayName = `${senderHandle} (${senderAddress})`;
 
-        const safeHtml = cleanHtml || (cleanText ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${cleanText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
+        const safeHtml = cleanHtml
+          ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#171717;">${cleanHtml}</div>`
+          : (cleanText ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${cleanText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
 
         const brevoSenderEmail = senderAddress.endsWith('@coveset.com')
           ? senderAddress
