@@ -10741,6 +10741,22 @@ html[data-theme="dark"] .coveset-logo-dark {
   flex-shrink: 0;
 }
 
+.reader-att-retention-note,
+.reader-att-expired-note {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--mf-muted);
+  padding: 4px 8px;
+}
+
+.reader-att-expired-note {
+  border-radius: 8px;
+  border: 1px dashed var(--mf-line);
+  background: var(--mf-side);
+}
+
 /* =====================================================================
  * v5.52: Compose Hidden-by-Default Cc / Bcc Toggles
  * ===================================================================== */

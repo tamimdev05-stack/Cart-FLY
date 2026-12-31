@@ -364,6 +364,7 @@ async function getAuthoritativeInbox(env, address) {
 
 const TRASH_RETENTION_MS = 15 * 24 * 60 * 60 * 1000; // 15 days
 const DRAFT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const SENT_ATTACHMENT_RETENTION_MS = 15 * 24 * 60 * 60 * 1000; // 15 days for Sent attachments only
 const MAX_EMAIL_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB total per outbound email (strict)
 const MAX_INBOUND_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB safety ceiling per inbound email
 const MAX_EMAIL_ATTACHMENTS_COUNT = 10;
@@ -2515,9 +2516,33 @@ export default {
                 if (Array.isArray(r2Body.cc) && r2Body.cc.length > 0) message.cc = r2Body.cc;
                 if (Array.isArray(r2Body.bcc) && r2Body.bcc.length > 0) message.bcc = r2Body.bcc;
                 if (Array.isArray(r2Body.attachments) && r2Body.attachments.length > 0) {
-                  message.attachments = r2Body.attachments;
-                  message.hasAttachments = true;
-                  message.attachmentCount = r2Body.attachments.length;
+                  const isSentMsg = String(id).startsWith('sent_') || message.isSent;
+                  const msgTs = Number(message.timestamp) || (message.createdAt ? new Date(message.createdAt).getTime() : Date.now());
+                  const expMs = r2Body.attachmentsExpiresAt ? new Date(r2Body.attachmentsExpiresAt).getTime() : (msgTs + SENT_ATTACHMENT_RETENTION_MS);
+                  if (isSentMsg && Date.now() >= expMs) {
+                    await deleteMessageAttachmentsR2(env, id);
+                    await env.MAIL_R2.put(`bodies/${id}.json`, JSON.stringify({
+                      ...r2Body,
+                      attachments: [],
+                      attachmentsExpired: true
+                    }), { httpMetadata: { contentType: 'application/json' } }).catch(() => {});
+                    message.attachments = [];
+                    message.hasAttachments = false;
+                    message.attachmentCount = 0;
+                    message.attachmentsExpired = true;
+                  } else {
+                    message.attachments = r2Body.attachments;
+                    message.hasAttachments = true;
+                    message.attachmentCount = r2Body.attachments.length;
+                    if (isSentMsg) {
+                      message.attachmentsExpiresAt = new Date(expMs).toISOString();
+                    }
+                  }
+                } else if (r2Body.attachmentsExpired) {
+                  message.attachments = [];
+                  message.hasAttachments = false;
+                  message.attachmentCount = 0;
+                  message.attachmentsExpired = true;
                 }
               }
             } catch (r2ReadErr) {}
@@ -2800,6 +2825,13 @@ export default {
         }
         if (!env.MAIL_R2) {
           return jsonResponse({ success: false, error: 'Attachment storage unavailable.' }, 503);
+        }
+        if (String(msgId).startsWith('sent_')) {
+          const tsPart = Number(String(msgId).split('_')[1]);
+          if (tsPart && Date.now() >= tsPart + SENT_ATTACHMENT_RETENTION_MS) {
+            await deleteMessageAttachmentsR2(env, msgId);
+            return jsonResponse({ success: false, error: 'Sent attachment expired and was removed after 15 days.' }, 410);
+          }
         }
         const obj = await env.MAIL_R2.get(`attachments/${msgId}/${attId}`);
         if (!obj) {
@@ -3117,7 +3149,9 @@ export default {
         }
 
         // Store sent message in KV
-        const sentMsgId = `sent_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const sentTs = Date.now();
+        const sentMsgId = `sent_${sentTs}_${Math.random().toString(36).substring(2, 7)}`;
+        const sentAttExpiresAt = outgoingAttMeta.length > 0 ? new Date(sentTs + SENT_ATTACHMENT_RETENTION_MS).toISOString() : null;
         const sentRecord = {
           id: sentMsgId,
           to: parsedTo.valid.map(address => ({ address })),
@@ -3131,10 +3165,12 @@ export default {
           attachments: outgoingAttMeta,
           hasAttachments: outgoingAttMeta.length > 0,
           attachmentCount: outgoingAttMeta.length,
+          attachmentsExpiresAt: sentAttExpiresAt,
+          attachmentsExpired: false,
           clientIp,
           clientCountry,
-          createdAt: new Date().toISOString(),
-          timestamp: Date.now(),
+          createdAt: new Date(sentTs).toISOString(),
+          timestamp: sentTs,
           isSent: true,
           seen: true
         };
@@ -3154,7 +3190,9 @@ export default {
                 html: [safeHtml],
                 cc: sentRecord.cc,
                 bcc: sentRecord.bcc,
-                attachments: outgoingAttMeta
+                attachments: outgoingAttMeta,
+                attachmentsExpiresAt: sentAttExpiresAt,
+                attachmentsExpired: false
               }), { httpMetadata: { contentType: 'application/json' } });
               storedSentInR2 = true;
             } catch (r2Err) {}
@@ -3199,6 +3237,7 @@ export default {
             timestamp: sentRecord.timestamp,
             hasAttachments: outgoingAttMeta.length > 0,
             attachmentCount: outgoingAttMeta.length,
+            attachmentsExpiresAt: sentAttExpiresAt,
             isSent: true,
             seen: true
           };
@@ -4002,6 +4041,60 @@ export default {
           console.warn('30-day drafts cleanup error:', draftErr.message);
         }
 
+        // 0C. 15-day Sent attachments auto-cleanup (keeps Sent email body for 60 days!)
+        let deletedSentAttsCount = 0;
+        const sentAttCutoffTs = Date.now() - SENT_ATTACHMENT_RETENTION_MS;
+        if (env.MAIL_R2) {
+          try {
+            const oldSentRows = await env.MAIL_DB.prepare(
+              "SELECT id, recipient FROM messages WHERE (folder = 'sent' OR (folder = 'trash' AND id LIKE 'sent_%')) AND timestamp < ? LIMIT 500"
+            ).bind(sentAttCutoffTs).all();
+            for (const sRow of (oldSentRows?.results || [])) {
+              if (!sRow || !sRow.id) continue;
+              try {
+                const bodyObj = await env.MAIL_R2.get(`bodies/${sRow.id}.json`);
+                if (bodyObj) {
+                  const parsedBody = await bodyObj.json();
+                  if (parsedBody && !parsedBody.attachmentsExpired && Array.isArray(parsedBody.attachments) && parsedBody.attachments.length > 0) {
+                    await deleteMessageAttachmentsR2(env, sRow.id);
+                    await env.MAIL_R2.put(`bodies/${sRow.id}.json`, JSON.stringify({
+                      ...parsedBody,
+                      attachments: [],
+                      attachmentsExpired: true
+                    }), { httpMetadata: { contentType: 'application/json' } });
+                    deletedSentAttsCount += parsedBody.attachments.length;
+                  }
+                }
+              } catch (itemErr) {}
+            }
+            // Mark expired flags in sent:* KV lists
+            const sentListRows = await env.MAIL_DB.prepare(
+              "SELECT k, v FROM kv_store WHERE k LIKE 'sent:%' LIMIT 300"
+            ).all();
+            for (const sListRow of (sentListRows?.results || [])) {
+              try {
+                const arr = JSON.parse(sListRow.v || '[]');
+                if (!Array.isArray(arr) || arr.length === 0) continue;
+                let changed = false;
+                const updated = arr.map(m => {
+                  const mTs = Number(m.timestamp) || (m.createdAt ? new Date(m.createdAt).getTime() : Date.now());
+                  if ((m.hasAttachments || m.attachmentCount > 0) && !m.attachmentsExpired && mTs <= sentAttCutoffTs) {
+                    changed = true;
+                    return { ...m, hasAttachments: false, attachmentCount: 0, attachmentsExpired: true };
+                  }
+                  return m;
+                });
+                if (changed) {
+                  await env.MAIL_DB.prepare('UPDATE kv_store SET v = ?, updated_at = ? WHERE k = ?')
+                    .bind(JSON.stringify(updated), Date.now(), sListRow.k).run();
+                }
+              } catch (listErr) {}
+            }
+          } catch (sentAttErr) {
+            console.warn('15-day sent attachment cleanup error:', sentAttErr.message);
+          }
+        }
+
         // 1. Delete R2 objects for expired messages if MAIL_R2 is bound
         if (env.MAIL_R2) {
           try {
@@ -4046,7 +4139,7 @@ export default {
           } catch (e) {}
         }
 
-        console.log('Daily auto-cleanup completed:', { deletedTrash: deletedTrashCount, deletedDrafts: deletedDraftsCount, deletedMessages: delMsgs?.meta?.changes || 0, cutoffIso: new Date(cutoffTs).toISOString() });
+        console.log('Daily auto-cleanup completed:', { deletedTrash: deletedTrashCount, deletedDrafts: deletedDraftsCount, deletedSentAttachments: deletedSentAttsCount, deletedMessages: delMsgs?.meta?.changes || 0, cutoffIso: new Date(cutoffTs).toISOString() });
       }
     } catch (err) {
       console.error('Scheduled cleanup error:', err.message);

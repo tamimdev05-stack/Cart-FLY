@@ -2526,9 +2526,13 @@ function renderMessageDetails(msg) {
 
   if (readerAttachmentsBar) {
     const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
-    if (atts.length === 0) {
+    const isSentMsg = Boolean(msg.isSent || String(msg.id || '').startsWith('sent_'));
+    if (atts.length === 0 && !msg.attachmentsExpired) {
       readerAttachmentsBar.innerHTML = '';
       readerAttachmentsBar.classList.add('hidden');
+    } else if (msg.attachmentsExpired && atts.length === 0) {
+      readerAttachmentsBar.classList.remove('hidden');
+      readerAttachmentsBar.innerHTML = '<span class="reader-att-expired-note">Sent attachment removed after 15 days.</span>';
     } else {
       readerAttachmentsBar.classList.remove('hidden');
       readerAttachmentsBar.innerHTML = '';
@@ -2552,6 +2556,16 @@ function renderMessageDetails(msg) {
         `;
         readerAttachmentsBar.appendChild(link);
       });
+      if (isSentMsg) {
+        const expMs = msg.attachmentsExpiresAt
+          ? new Date(msg.attachmentsExpiresAt).getTime()
+          : ((Number(msg.timestamp) || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now())) + 15 * 24 * 60 * 60 * 1000);
+        const daysLeft = Math.max(0, Math.min(15, Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000))));
+        const note = document.createElement('span');
+        note.className = 'reader-att-retention-note';
+        note.textContent = daysLeft <= 0 ? 'Expires today' : (daysLeft === 1 ? 'Auto-deletes in 1 day' : `Auto-deletes in ${daysLeft} days`);
+        readerAttachmentsBar.appendChild(note);
+      }
     }
   }
 
@@ -2997,7 +3011,7 @@ function renderMessagesList(filterText = '') {
       `;
     }
 
-    const attIconHtml = (msg.hasAttachments || msg.attachmentCount > 0)
+    const attIconHtml = (!msg.attachmentsExpired && (msg.hasAttachments || msg.attachmentCount > 0))
       ? `<span class="msg-att-indicator" title="${msg.attachmentCount || 1} attachment${(msg.attachmentCount || 1) === 1 ? '' : 's'}" aria-label="Has attachment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg></span>`
       : '';
 
