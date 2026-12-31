@@ -84,17 +84,25 @@ function getSearchQuery() {
 }
 
 // Folder State & Elements
-let currentFolder = 'inbox'; // 'inbox' | 'sent' | 'trash'
+let currentFolder = 'inbox'; // 'inbox' | 'sent' | 'drafts' | 'trash'
 let sentMessages = [];
+let draftsList = [];
 let trashMessages = [];
 let hasLoadedInboxOnce = false;
 let hasLoadedSentOnce = false;
+let hasLoadedDraftsOnce = false;
 let hasLoadedTrashOnce = false;
+let activeDraftId = null;
+let draftSaveTimer = null;
+let draftSavingPromise = null;
 const tabInbox = document.getElementById('tabInbox');
 const tabSent = document.getElementById('tabSent');
+const tabDrafts = document.getElementById('tabDrafts');
 const tabTrash = document.getElementById('tabTrash');
 const sentBadge = document.getElementById('sentBadge');
+const draftsBadge = document.getElementById('draftsBadge');
 const trashBadge = document.getElementById('trashBadge');
+const composeDraftStatus = document.getElementById('composeDraftStatus');
 const trashInfoBar = document.getElementById('trashInfoBar');
 const btnEmptyTrash = document.getElementById('btnEmptyTrash');
 const btnRestoreMessage = document.getElementById('btnRestoreMessage');
@@ -387,19 +395,12 @@ function setupEventHandlers() {
       const quoted = (activeLoadedMessage.text || '').split('\n').slice(0, 12).map(l => '> ' + l).join('\n');
       const sentTime = activeLoadedMessage.createdAt ? new Date(activeLoadedMessage.createdAt).toLocaleString() : '';
 
-      if (composeFromAddress) composeFromAddress.textContent = currentAccount.address;
-      if (composeToInput) composeToInput.value = fromAddr;
-      if (composeSubjectInput) composeSubjectInput.value = replySubj;
-      if (composeBodyInput) {
-        composeBodyInput.value = `\n\n--- On ${sentTime}, ${fromAddr} wrote ---\n${quoted}`;
-      }
-      if (composeModal) composeModal.classList.remove('hidden');
-      setTimeout(() => {
-        if (composeBodyInput) {
-          composeBodyInput.focus();
-          composeBodyInput.setSelectionRange(0, 0);
-        }
-      }, 100);
+      openComposeWithDraft({
+        id: null,
+        to: fromAddr,
+        subject: replySubj,
+        text: `\n\n--- On ${sentTime}, ${fromAddr} wrote ---\n${quoted}`
+      }, true);
     });
   }
 
@@ -430,13 +431,14 @@ function setupEventHandlers() {
   // Manual Refresh
   if (manualRefreshBtn) manualRefreshBtn.addEventListener('click', triggerManualRefresh);
 
-  // Folder Tabs (Inbox, Sent & Trash)
+  // Folder Tabs (Inbox, Sent, Drafts & Trash)
   async function switchFolder(folder) {
-    const next = folder === 'sent' ? 'sent' : (folder === 'trash' ? 'trash' : 'inbox');
+    const next = ['sent', 'drafts', 'trash'].includes(folder) ? folder : 'inbox';
     if (currentFolder === next && !document.documentElement.classList.contains('viewing-settings')) return;
     currentFolder = next;
     if (tabInbox) tabInbox.classList.toggle('active', next === 'inbox');
     if (tabSent) tabSent.classList.toggle('active', next === 'sent');
+    if (tabDrafts) tabDrafts.classList.toggle('active', next === 'drafts');
     if (tabTrash) tabTrash.classList.toggle('active', next === 'trash');
     activeMessageId = null;
     activeLoadedMessage = null;
@@ -446,6 +448,7 @@ function setupEventHandlers() {
     updateWorkspaceUrl(next, null);
     renderMessagesList(getSearchQuery());
     if (next === 'sent') await fetchSentMessages();
+    if (next === 'drafts') await fetchDrafts();
     if (next === 'trash') await fetchTrashMessages();
   }
 
@@ -455,6 +458,10 @@ function setupEventHandlers() {
 
   if (tabSent) {
     tabSent.addEventListener('click', () => switchFolder('sent'));
+  }
+
+  if (tabDrafts) {
+    tabDrafts.addEventListener('click', () => switchFolder('drafts'));
   }
 
   if (tabTrash) {
@@ -489,6 +496,7 @@ function setupEventHandlers() {
         currentFolder = 'inbox';
         if (tabInbox) tabInbox.classList.add('active');
         if (tabSent) tabSent.classList.remove('active');
+        if (tabDrafts) tabDrafts.classList.remove('active');
         if (tabTrash) tabTrash.classList.remove('active');
         activeMessageId = null;
         if (readerPane) readerPane.classList.add('hidden');
@@ -733,28 +741,85 @@ function setupEventHandlers() {
     });
   }
 
-  // Compose Email Modal Handlers
+  // Compose Email Modal Handlers (with Auto-Save Drafts)
+  function hasComposeContent() {
+    const to = composeToInput ? composeToInput.value.trim() : '';
+    const subject = composeSubjectInput ? composeSubjectInput.value.trim() : '';
+    const text = composeBodyInput ? composeBodyInput.value.trim() : '';
+    return Boolean(to || subject || text);
+  }
+
+  function clearDraftTimer() {
+    if (draftSaveTimer) {
+      clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
+    }
+  }
+
+  function setDraftStatusText(label) {
+    if (composeDraftStatus) composeDraftStatus.textContent = label || '';
+  }
+
+  function scheduleDraftSave() {
+    if (!currentAccount) return;
+    clearDraftTimer();
+    if (!hasComposeContent() && !activeDraftId) {
+      setDraftStatusText('');
+      return;
+    }
+    setDraftStatusText('Saving...');
+    draftSaveTimer = setTimeout(() => {
+      saveCurrentDraft(true);
+    }, 1000);
+  }
+
   if (btnOpenCompose) {
     btnOpenCompose.addEventListener('click', () => {
       if (!currentAccount || !currentAccount.address) {
         showToast('Please sign in or create a mailbox first to send emails.');
         return;
       }
-      if (composeFromAddress) {
-        composeFromAddress.textContent = currentAccount.address;
-      }
-      if (composeToInput) composeToInput.value = '';
-      if (composeSubjectInput) composeSubjectInput.value = '';
-      if (composeBodyInput) composeBodyInput.value = '';
-      if (composeModal) composeModal.classList.remove('hidden');
-      setTimeout(() => composeToInput?.focus(), 100);
+      openComposeWithDraft(null, false);
     });
   }
 
-  function closeComposeModal() {
+  [composeToInput, composeSubjectInput, composeBodyInput].forEach((inputEl) => {
+    if (inputEl) {
+      inputEl.addEventListener('input', scheduleDraftSave);
+    }
+  });
+
+  async function closeComposeModal(saveIfDirty = true) {
+    clearDraftTimer();
+    if (saveIfDirty && currentAccount && hasComposeContent()) {
+      const saved = await saveCurrentDraft(true);
+      if (saved) showToast('Draft saved');
+    }
     if (composeModal) {
       composeModal.classList.add('hidden');
       composeModal.classList.remove('is-fullscreen');
+    }
+    setDraftStatusText('');
+  }
+
+  async function discardComposeDraft() {
+    clearDraftTimer();
+    const idToDelete = activeDraftId;
+    const hadContent = hasComposeContent();
+    activeDraftId = null;
+    if (composeToInput) composeToInput.value = '';
+    if (composeSubjectInput) composeSubjectInput.value = '';
+    if (composeBodyInput) composeBodyInput.value = '';
+    setDraftStatusText('');
+    if (composeModal) {
+      composeModal.classList.add('hidden');
+      composeModal.classList.remove('is-fullscreen');
+    }
+    if (idToDelete) {
+      await deleteDraftById(idToDelete, true);
+      showToast('Draft discarded');
+    } else if (hadContent) {
+      showToast('Message discarded');
     }
   }
 
@@ -766,18 +831,18 @@ function setupEventHandlers() {
     });
   }
 
-  if (composeCloseBtn) composeCloseBtn.addEventListener('click', closeComposeModal);
-  if (composeCancelBtn) composeCancelBtn.addEventListener('click', closeComposeModal);
+  if (composeCloseBtn) composeCloseBtn.addEventListener('click', () => closeComposeModal(true));
+  if (composeCancelBtn) composeCancelBtn.addEventListener('click', () => discardComposeDraft());
 
   if (composeModal) {
     composeModal.addEventListener('click', (e) => {
-      if (e.target === composeModal) closeComposeModal();
+      if (e.target === composeModal) closeComposeModal(true);
     });
   }
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && composeModal && !composeModal.classList.contains('hidden')) {
-      closeComposeModal();
+      closeComposeModal(true);
     }
   });
 
@@ -804,6 +869,7 @@ function setupEventHandlers() {
       }
 
       try {
+        clearDraftTimer();
         const res = await fetch('/api/send-email', {
           method: 'POST',
           credentials: 'same-origin',
@@ -817,11 +883,17 @@ function setupEventHandlers() {
           throw new Error(data.error || 'Failed to send message');
         }
 
+        const sentDraftId = activeDraftId;
+        activeDraftId = null;
+        if (sentDraftId) {
+          await deleteDraftById(sentDraftId, true);
+        }
+
         showToast('Message sent successfully!');
-        closeComposeModal();
+        await closeComposeModal(false);
         composeForm.reset();
         await fetchSentMessages();
-        if (currentFolder === 'sent') {
+        if (currentFolder === 'sent' || currentFolder === 'drafts') {
           renderMessagesList(getSearchQuery());
         }
       } catch (err) {
@@ -967,7 +1039,7 @@ function updateWorkspaceUrl(folder = 'inbox', messageId = null) {
       }
       return;
     }
-    const cleanFolder = folder === 'sent' ? 'sent' : (folder === 'trash' ? 'trash' : 'inbox');
+    const cleanFolder = ['sent', 'drafts', 'trash'].includes(folder) ? folder : 'inbox';
     let target = `/u/${mid}/${cleanFolder}`;
     if (messageId) {
       const safeId = String(messageId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
@@ -984,8 +1056,9 @@ function renderActiveSession() {
   document.documentElement.classList.add('has-session');
   const openSettingsFromUrl = /\/settings\/?$/i.test(location.pathname || '');
   const openTrashFromUrl = /\/trash(?:\/[^/]+)?\/?$/i.test(location.pathname || '');
+  const openDraftsFromUrl = /\/drafts\/?$/i.test(location.pathname || '');
   const openSentFromUrl = /\/sent(?:\/[^/]+)?\/?$/i.test(location.pathname || '');
-  const initialFolder = openTrashFromUrl ? 'trash' : (openSentFromUrl ? 'sent' : 'inbox');
+  const initialFolder = openTrashFromUrl ? 'trash' : (openDraftsFromUrl ? 'drafts' : (openSentFromUrl ? 'sent' : 'inbox'));
   updateWorkspaceUrl(openSettingsFromUrl ? 'settings' : initialFolder, null);
 
   const shortHandle = getShortName(currentAccount.address);
@@ -1068,13 +1141,17 @@ function renderActiveSession() {
 
   currentFolder = /\/trash(?:\/[^/]+)?\/?$/i.test(location.pathname || '')
     ? 'trash'
-    : (/\/sent(?:\/[^/]+)?\/?$/i.test(location.pathname || '') ? 'sent' : 'inbox');
+    : (/\/drafts\/?$/i.test(location.pathname || '')
+        ? 'drafts'
+        : (/\/sent(?:\/[^/]+)?\/?$/i.test(location.pathname || '') ? 'sent' : 'inbox'));
   if (tabInbox) tabInbox.classList.toggle('active', currentFolder === 'inbox');
   if (tabSent) tabSent.classList.toggle('active', currentFolder === 'sent');
+  if (tabDrafts) tabDrafts.classList.toggle('active', currentFolder === 'drafts');
   if (tabTrash) tabTrash.classList.toggle('active', currentFolder === 'trash');
 
   fetchMessages();
   fetchSentMessages();
+  fetchDrafts();
   fetchTrashMessages();
   updateCloudStorageWidget();
 }
@@ -1104,14 +1181,19 @@ function renderLoggedOutView() {
   currentAccount = null;
   messages = [];
   sentMessages = [];
+  draftsList = [];
   trashMessages = [];
   hasLoadedInboxOnce = false;
   hasLoadedSentOnce = false;
+  hasLoadedDraftsOnce = false;
   hasLoadedTrashOnce = false;
+  activeDraftId = null;
+  if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
   activeMessageId = null;
   activeLoadedMessage = null;
   currentFolder = 'inbox';
   isPassRevealed = false;
+  if (tabDrafts) tabDrafts.classList.remove('active');
   if (tabTrash) tabTrash.classList.remove('active');
   if (trashInfoBar) trashInfoBar.classList.add('hidden');
 
@@ -2079,6 +2161,107 @@ function updateFolderBadges() {
     trashBadge.classList.toggle('hidden', trashMessages.length === 0);
     trashBadge.title = `${trashMessages.length} in Trash (auto-deletes after 15 days)`;
   }
+  if (draftsBadge) {
+    draftsBadge.textContent = draftsList.length;
+    draftsBadge.classList.toggle('hidden', draftsList.length === 0);
+    draftsBadge.title = `${draftsList.length} draft${draftsList.length === 1 ? '' : 's'} (auto-deletes after 30 days)`;
+  }
+}
+
+function openComposeWithDraft(draft = null, cursorStart = false) {
+  if (!currentAccount) return;
+  if (composeFromAddress) composeFromAddress.textContent = currentAccount.address;
+  activeDraftId = (draft && draft.id) ? draft.id : null;
+  if (composeToInput) composeToInput.value = (draft && draft.to) ? draft.to : '';
+  if (composeSubjectInput) composeSubjectInput.value = (draft && draft.subject) ? draft.subject : '';
+  if (composeBodyInput) composeBodyInput.value = (draft && draft.text) ? draft.text : '';
+  if (composeDraftStatus) composeDraftStatus.textContent = activeDraftId ? 'Draft loaded' : '';
+  if (composeModal) composeModal.classList.remove('hidden');
+  setTimeout(() => {
+    if (cursorStart && composeBodyInput) {
+      composeBodyInput.focus();
+      composeBodyInput.setSelectionRange(0, 0);
+    } else if (composeToInput && !composeToInput.value) {
+      composeToInput.focus();
+    } else if (composeBodyInput) {
+      composeBodyInput.focus();
+    }
+  }, 80);
+}
+
+async function fetchDrafts() {
+  if (!currentAccount) return;
+  try {
+    const res = await fetch('/api/drafts', {
+      credentials: 'same-origin',
+      headers: authHeaders()
+    });
+    const data = await res.json();
+    hasLoadedDraftsOnce = true;
+    if (data.success && Array.isArray(data.drafts)) {
+      draftsList = data.drafts;
+      updateFolderBadges();
+      if (currentFolder === 'drafts') {
+        renderMessagesList(getSearchQuery());
+      }
+    }
+  } catch (e) {
+    hasLoadedDraftsOnce = true;
+    console.warn('Fetch drafts error:', e);
+    if (currentFolder === 'drafts' && draftsList.length === 0) {
+      renderMessagesList(getSearchQuery());
+    }
+  }
+}
+
+async function saveCurrentDraft(silent = true) {
+  if (!currentAccount) return false;
+  const to = composeToInput ? composeToInput.value.trim() : '';
+  const subject = composeSubjectInput ? composeSubjectInput.value.trim() : '';
+  const text = composeBodyInput ? composeBodyInput.value : '';
+  if (!to && !subject && !text.trim()) return false;
+  try {
+    const payload = { id: activeDraftId || undefined, to, subject, text };
+    draftSavingPromise = fetch('/api/drafts', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    }).then(r => r.json());
+    const data = await draftSavingPromise;
+    draftSavingPromise = null;
+    if (data && data.success && data.draft) {
+      activeDraftId = data.draft.id;
+      draftsList = [data.draft, ...draftsList.filter(d => d.id !== data.draft.id)]
+        .sort((a, b) => (b.updatedTs || 0) - (a.updatedTs || 0));
+      updateFolderBadges();
+      if (composeDraftStatus) composeDraftStatus.textContent = 'Draft saved';
+      if (currentFolder === 'drafts') renderMessagesList(getSearchQuery());
+      return true;
+    }
+  } catch (e) {
+    draftSavingPromise = null;
+    if (!silent) showToast('Could not save draft');
+  }
+  return false;
+}
+
+async function deleteDraftById(id, silent = false) {
+  if (!currentAccount || !id) return;
+  try {
+    await fetch(`/api/drafts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: authHeaders()
+    });
+    draftsList = draftsList.filter(d => d.id !== id);
+    if (activeDraftId === id) activeDraftId = null;
+    updateFolderBadges();
+    if (currentFolder === 'drafts') renderMessagesList(getSearchQuery());
+    if (!silent) showToast('Draft discarded');
+  } catch (e) {
+    if (!silent) showToast('Failed to discard draft');
+  }
 }
 
 async function fetchTrashMessages() {
@@ -2111,11 +2294,17 @@ function renderMessagesList(filterText = '') {
   if (!currentAccount) return;
 
   const isTrash = currentFolder === 'trash';
-  const currentList = isTrash ? trashMessages : (currentFolder === 'sent' ? sentMessages : messages);
+  const isDrafts = currentFolder === 'drafts';
+  const currentList = isDrafts ? draftsList : (isTrash ? trashMessages : (currentFolder === 'sent' ? sentMessages : messages));
 
   const filtered = currentList.filter(m => {
     if (!filterText) return true;
     const q = filterText.toLowerCase();
+    if (isDrafts) {
+      return (m.to || '').toLowerCase().includes(q)
+        || (m.subject || '').toLowerCase().includes(q)
+        || (m.text || '').toLowerCase().includes(q);
+    }
     const sender = (m.from?.name || m.from?.address || '').toLowerCase();
     const recips = (m.to?.map(t => t.address).join(' ') || '').toLowerCase();
     const sub = (m.subject || '').toLowerCase();
@@ -2133,31 +2322,33 @@ function renderMessagesList(filterText = '') {
 
   const mfFolderTitle = document.getElementById('mfFolderTitle');
   const mfFolderCount = document.getElementById('mfFolderCount');
-  if (mfFolderTitle) mfFolderTitle.textContent = isTrash ? 'Trash' : (currentFolder === 'sent' ? 'Sent' : 'Inbox');
+  if (mfFolderTitle) mfFolderTitle.textContent = isDrafts ? 'Drafts' : (isTrash ? 'Trash' : (currentFolder === 'sent' ? 'Sent' : 'Inbox'));
   if (mfFolderCount) mfFolderCount.textContent = filtered.length;
 
   if (filtered.length === 0) {
     const isSent = currentFolder === 'sent';
-    const isStillLoading = isTrash ? !hasLoadedTrashOnce : (isSent ? !hasLoadedSentOnce : !hasLoadedInboxOnce);
+    const isStillLoading = isDrafts ? !hasLoadedDraftsOnce : (isTrash ? !hasLoadedTrashOnce : (isSent ? !hasLoadedSentOnce : !hasLoadedInboxOnce));
     if (currentList.length === 0 && isStillLoading) {
       messagesContainer.innerHTML = `
         <div class="empty-state-list">
-          <h4>${isTrash ? 'Loading trash…' : (isSent ? 'Loading sent mail…' : 'Loading inbox…')}</h4>
+          <h4>${isDrafts ? 'Loading drafts…' : (isTrash ? 'Loading trash…' : (isSent ? 'Loading sent mail…' : 'Loading inbox…'))}</h4>
           <p>Syncing your latest messages.</p>
         </div>
       `;
       return;
     }
-    const emptyIcon = isTrash
-      ? '<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path>'
-      : (isSent
-          ? '<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>'
-          : '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>');
+    const emptyIcon = isDrafts
+      ? '<path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>'
+      : (isTrash
+          ? '<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path>'
+          : (isSent
+              ? '<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>'
+              : '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>'));
     const emptyTitle = currentList.length === 0
-      ? (isTrash ? 'Trash is empty' : (isSent ? 'No sent emails yet' : 'No messages yet'))
+      ? (isDrafts ? 'No drafts saved' : (isTrash ? 'Trash is empty' : (isSent ? 'No sent emails yet' : 'No messages yet')))
       : 'No matching emails';
     const emptyDesc = currentList.length === 0
-      ? (isTrash ? 'Deleted emails stay here for 15 days before permanent removal.' : (isSent ? 'Emails you compose and send will be kept here.' : 'Emails sent to your address will appear here instantly.'))
+      ? (isDrafts ? 'Messages you start composing stay here for 30 days before auto-deletion.' : (isTrash ? 'Deleted emails stay here for 15 days before permanent removal.' : (isSent ? 'Emails you compose and send will be kept here.' : 'Emails sent to your address will appear here instantly.')))
       : 'Try adjusting your search.';
     messagesContainer.innerHTML = `
       <div class="empty-state-list">
@@ -2172,6 +2363,59 @@ function renderMessagesList(filterText = '') {
   }
 
   messagesContainer.innerHTML = '';
+  if (isDrafts) {
+    filtered.forEach(draft => {
+      const card = document.createElement('div');
+      card.className = 'msg-item-card draft-item-card' + (draft.id === activeDraftId ? ' active' : '');
+      card.dataset.draftId = draft.id;
+      const recipientLabel = draft.to ? `To: ${draft.to}` : 'No recipient';
+      const timeStr = formatHumanTime(draft.updatedAt);
+      const snippet = (draft.text || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+      const expMs = draft.expiresAt
+        ? new Date(draft.expiresAt).getTime()
+        : ((Number(draft.updatedTs) || (draft.updatedAt ? new Date(draft.updatedAt).getTime() : Date.now())) + 30 * 24 * 60 * 60 * 1000);
+      const daysLeft = Math.max(0, Math.min(30, Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000))));
+      const expLabel = daysLeft <= 0 ? 'Expires today' : (daysLeft === 1 ? '1d left' : `${daysLeft}d left`);
+      card.innerHTML = `
+        <div class="msg-avatar-pill draft-avatar" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+        </div>
+        <div class="msg-item-details">
+          <div class="msg-row-top">
+            <span class="msg-from-name" title="${escapeHtml(recipientLabel)}"><span class="draft-inline-tag">Draft</span> ${escapeHtml(recipientLabel)}</span>
+            <div class="msg-time-wrap">
+              <span class="msg-time-label">${timeStr}</span>
+              <button type="button" class="draft-delete-icon-btn" title="Discard draft" aria-label="Discard draft">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="msg-subject-line">${escapeHtml(draft.subject || '(No Subject)')}</div>
+          <div class="msg-snippet-text">${escapeHtml(snippet || 'Empty message')}</div>
+          <div class="trash-meta-row">
+            <span class="trash-expiry-pill${daysLeft <= 3 ? ' is-urgent' : ''}">${expLabel}</span>
+          </div>
+        </div>
+      `;
+      const delBtn = card.querySelector('.draft-delete-icon-btn');
+      if (delBtn) {
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteDraftById(draft.id, false);
+        });
+      }
+      card.addEventListener('click', () => openComposeWithDraft(draft, false));
+      messagesContainer.appendChild(card);
+    });
+    if (messagesContainer && _savedScrollTop > 0) messagesContainer.scrollTop = _savedScrollTop;
+    return;
+  }
   filtered.forEach(msg => {
     const card = document.createElement('div');
     const isSentCard = isTrash ? (msg.originalFolder === 'sent' || !!msg.isSent) : (currentFolder === 'sent');
@@ -2459,9 +2703,11 @@ function triggerManualRefresh() {
     manualRefreshIcon.style.animation = 'cleanRefreshSpin 0.75s linear infinite';
   }
   const startTime = Date.now();
-  const p = currentFolder === 'trash'
-    ? fetchTrashMessages()
-    : (currentFolder === 'sent' ? fetchSentMessages() : fetchMessages());
+  const p = currentFolder === 'drafts'
+    ? fetchDrafts()
+    : (currentFolder === 'trash'
+        ? fetchTrashMessages()
+        : (currentFolder === 'sent' ? fetchSentMessages() : fetchMessages()));
   p.finally(() => {
     const elapsed = Date.now() - startTime;
     const remaining = Math.max(0, 750 - elapsed);
@@ -3788,17 +4034,21 @@ if (btnRemoveAvatar) {
   const closeBtn = document.getElementById('mobileDrawerCloseBtn');
   const dInbox = document.getElementById('mobileDrawerInbox');
   const dSent = document.getElementById('mobileDrawerSent');
+  const dDrafts = document.getElementById('mobileDrawerDrafts');
   const dTrash = document.getElementById('mobileDrawerTrash');
   const dSettings = document.getElementById('mobileDrawerSettings');
   const dInboxCount = document.getElementById('mobileDrawerInboxCount');
   const dSentCount = document.getElementById('mobileDrawerSentCount');
+  const dDraftsCount = document.getElementById('mobileDrawerDraftsCount');
   const dTrashCount = document.getElementById('mobileDrawerTrashCount');
 
   const tabInboxEl = document.getElementById('tabInbox');
   const tabSentEl = document.getElementById('tabSent');
+  const tabDraftsEl = document.getElementById('tabDrafts');
   const tabTrashEl = document.getElementById('tabTrash');
   const unreadBadgeEl = document.getElementById('unreadBadge');
   const sentBadgeEl = document.getElementById('sentBadge');
+  const draftsBadgeEl = document.getElementById('draftsBadge');
   const trashBadgeEl = document.getElementById('trashBadge');
   const settingsBtnEl = document.getElementById('dropdownSettingsBtn');
   const refreshBtnEl = document.getElementById('manualRefreshBtn');
@@ -3810,6 +4060,9 @@ if (btnRemoveAvatar) {
     if (dSent && tabSentEl) {
       dSent.classList.toggle('active', tabSentEl.classList.contains('active'));
     }
+    if (dDrafts && tabDraftsEl) {
+      dDrafts.classList.toggle('active', tabDraftsEl.classList.contains('active'));
+    }
     if (dTrash && tabTrashEl) {
       dTrash.classList.toggle('active', tabTrashEl.classList.contains('active'));
     }
@@ -3820,6 +4073,10 @@ if (btnRemoveAvatar) {
     if (dSentCount && sentBadgeEl) {
       dSentCount.textContent = sentBadgeEl.textContent || '0';
       dSentCount.classList.toggle('hidden', sentBadgeEl.classList.contains('hidden'));
+    }
+    if (dDraftsCount && draftsBadgeEl) {
+      dDraftsCount.textContent = draftsBadgeEl.textContent || '0';
+      dDraftsCount.classList.toggle('hidden', draftsBadgeEl.classList.contains('hidden'));
     }
     if (dTrashCount && trashBadgeEl) {
       dTrashCount.textContent = trashBadgeEl.textContent || '0';
@@ -3888,6 +4145,18 @@ if (btnRemoveAvatar) {
     });
   }
 
+  if (dDrafts) {
+    dDrafts.addEventListener('click', () => {
+      closeDrawer();
+      if (document.documentElement.classList.contains('viewing-settings')) {
+        const backBtn = document.getElementById('settingsBackBtn');
+        if (backBtn) backBtn.click();
+      }
+      if (tabDraftsEl) tabDraftsEl.click();
+      syncDrawerState();
+    });
+  }
+
   if (dTrash) {
     dTrash.addEventListener('click', () => {
       closeDrawer();
@@ -3909,7 +4178,7 @@ if (btnRemoveAvatar) {
 
   // Keep drawer badges and active folder synced automatically with desktop tabs
   const observer = new MutationObserver(syncDrawerState);
-  [tabInboxEl, tabSentEl, tabTrashEl, unreadBadgeEl, sentBadgeEl, trashBadgeEl].forEach((el) => {
+  [tabInboxEl, tabSentEl, tabDraftsEl, tabTrashEl, unreadBadgeEl, sentBadgeEl, draftsBadgeEl, trashBadgeEl].forEach((el) => {
     if (el) observer.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
   });
   syncDrawerState();

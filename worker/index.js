@@ -363,6 +363,44 @@ async function getAuthoritativeInbox(env, address) {
 }
 
 const TRASH_RETENTION_MS = 15 * 24 * 60 * 60 * 1000; // 15 days
+const DRAFT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+async function getAuthoritativeDrafts(env, address) {
+  if (!address) return [];
+  const cleanAddress = address.trim().toLowerCase();
+  const draftKey = `drafts:${cleanAddress}`;
+  const cutoffTs = Date.now() - DRAFT_RETENTION_MS;
+  let drafts = [];
+  try {
+    const rawDrafts = await env.MAIL_KV.get(draftKey);
+    if (rawDrafts) {
+      const parsed = JSON.parse(rawDrafts);
+      if (Array.isArray(parsed)) drafts = parsed.filter(d => d && d.id);
+    }
+  } catch (e) {}
+
+  const active = [];
+  let purged = false;
+  for (const d of drafts) {
+    const uTs = Number(d.updatedTs) || (d.updatedAt ? new Date(d.updatedAt).getTime() : Date.now());
+    if (uTs <= cutoffTs) {
+      purged = true;
+    } else {
+      active.push({
+        ...d,
+        updatedTs: uTs,
+        updatedAt: d.updatedAt || new Date(uTs).toISOString(),
+        expiresAt: d.expiresAt || new Date(uTs + DRAFT_RETENTION_MS).toISOString()
+      });
+    }
+  }
+
+  if (purged) {
+    await env.MAIL_KV.put(draftKey, JSON.stringify(active)).catch(() => {});
+  }
+  active.sort((a, b) => (b.updatedTs || 0) - (a.updatedTs || 0));
+  return active;
+}
 
 async function addToDeletedSet(env, cleanAddress, ids) {
   if (!cleanAddress || !ids || ids.length === 0) return;
@@ -1742,6 +1780,7 @@ export default {
             env.MAIL_KV.delete(`inbox:${address}`),
             env.MAIL_KV.delete(`sent:${address}`),
             env.MAIL_KV.delete(`trash:${address}`),
+            env.MAIL_KV.delete(`drafts:${address}`),
             env.MAIL_KV.delete(`deleted:${address}`)
           ]);
           if (env.MAIL_DB) {
@@ -2453,6 +2492,81 @@ export default {
           deleted: true,
           message: 'Message permanently deleted'
         });
+      }
+
+      // 5E. Drafts (GET / POST / DELETE /api/drafts) — 30-day auto-retention
+      if (pathname === '/drafts' && method === 'GET') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        const drafts = await getAuthoritativeDrafts(env, authenticatedAddress);
+        return jsonResponse({ success: true, drafts, total: drafts.length, retentionDays: 30 });
+      }
+
+      if (pathname === '/drafts' && method === 'POST') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        let body = {};
+        try { body = await request.json(); } catch (e) {
+          return jsonResponse({ success: false, error: 'Invalid JSON request' }, 400);
+        }
+        const to = String(body.to || '').trim().slice(0, 500);
+        const subject = String(body.subject || '').trim().slice(0, 250);
+        const text = String(body.text || '').slice(0, 100000);
+        const rawId = typeof body.id === 'string' ? body.id.trim() : '';
+        const draftKey = `drafts:${authenticatedAddress}`;
+        const drafts = await getAuthoritativeDrafts(env, authenticatedAddress);
+
+        if (!to && !subject && !text.trim()) {
+          if (rawId) {
+            const next = drafts.filter(d => d.id !== rawId);
+            if (next.length !== drafts.length) {
+              await env.MAIL_KV.put(draftKey, JSON.stringify(next));
+            }
+          }
+          return jsonResponse({ success: true, skipped: true, draft: null });
+        }
+
+        let draftId = /^draft_[a-f0-9]{12,32}$/.test(rawId) ? rawId : '';
+        if (!draftId) {
+          const bytes = new Uint8Array(8);
+          crypto.getRandomValues(bytes);
+          draftId = 'draft_' + Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+        const nowTs = Date.now();
+        const draft = {
+          id: draftId,
+          to,
+          subject,
+          text,
+          updatedTs: nowTs,
+          updatedAt: new Date(nowTs).toISOString(),
+          expiresAt: new Date(nowTs + DRAFT_RETENTION_MS).toISOString()
+        };
+        const nextDrafts = [draft, ...drafts.filter(d => d.id !== draftId)].slice(0, 100);
+        await env.MAIL_KV.put(draftKey, JSON.stringify(nextDrafts));
+        return jsonResponse({ success: true, draft, retentionDays: 30 });
+      }
+
+      const draftItemMatch = pathname.match(/^\/drafts\/([^/?]+)$/);
+      if (draftItemMatch && method === 'DELETE') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        const id = draftItemMatch[1];
+        const draftKey = `drafts:${authenticatedAddress}`;
+        let drafts = [];
+        try {
+          const rawDrafts = await env.MAIL_KV.get(draftKey);
+          if (rawDrafts) {
+            const parsed = JSON.parse(rawDrafts);
+            if (Array.isArray(parsed)) drafts = parsed.filter(d => d && d.id);
+          }
+        } catch (e) {}
+        const nextDrafts = drafts.filter(d => d.id !== id);
+        await env.MAIL_KV.put(draftKey, JSON.stringify(nextDrafts));
+        return jsonResponse({ success: true, deleted: true });
       }
 
       // 6. Source by ID
@@ -3340,6 +3454,7 @@ export default {
           `inbox:${authenticatedAddress}`,
           `sent:${authenticatedAddress}`,
           `trash:${authenticatedAddress}`,
+          `drafts:${authenticatedAddress}`,
           `deleted:${authenticatedAddress}`,
           `blocklist:${authenticatedAddress}`,
           `gdrive:${authenticatedAddress}`,
@@ -3450,6 +3565,33 @@ export default {
           console.warn('15-day trash cleanup error:', trashErr.message);
         }
 
+        // 0B. 30-day Drafts auto-cleanup
+        let deletedDraftsCount = 0;
+        const draftCutoffTs = Date.now() - DRAFT_RETENTION_MS;
+        try {
+          const draftRows = await env.MAIL_DB.prepare(
+            "SELECT k, v FROM kv_store WHERE k LIKE 'drafts:%' LIMIT 500"
+          ).all();
+          for (const row of (draftRows?.results || [])) {
+            let arr = [];
+            try { arr = JSON.parse(row.v || '[]'); } catch (e) {}
+            if (!Array.isArray(arr) || arr.length === 0) continue;
+            const keep = arr.filter(d => {
+              if (!d || !d.id) return false;
+              const uTs = Number(d.updatedTs) || (d.updatedAt ? new Date(d.updatedAt).getTime() : Date.now());
+              return uTs > draftCutoffTs;
+            });
+            if (keep.length !== arr.length) {
+              deletedDraftsCount += (arr.length - keep.length);
+              await env.MAIL_DB.prepare(
+                'UPDATE kv_store SET v = ?, updated_at = ? WHERE k = ?'
+              ).bind(JSON.stringify(keep), Date.now(), row.k).run();
+            }
+          }
+        } catch (draftErr) {
+          console.warn('30-day drafts cleanup error:', draftErr.message);
+        }
+
         // 1. Delete R2 objects for expired messages if MAIL_R2 is bound
         if (env.MAIL_R2) {
           try {
@@ -3493,7 +3635,7 @@ export default {
           } catch (e) {}
         }
 
-        console.log('Daily auto-cleanup completed:', { deletedTrash: deletedTrashCount, deletedMessages: delMsgs?.meta?.changes || 0, cutoffIso: new Date(cutoffTs).toISOString() });
+        console.log('Daily auto-cleanup completed:', { deletedTrash: deletedTrashCount, deletedDrafts: deletedDraftsCount, deletedMessages: delMsgs?.meta?.changes || 0, cutoffIso: new Date(cutoffTs).toISOString() });
       }
     } catch (err) {
       console.error('Scheduled cleanup error:', err.message);

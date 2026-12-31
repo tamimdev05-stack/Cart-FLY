@@ -10411,3 +10411,139 @@ html[data-theme="dark"] .coveset-logo-dark {
     padding: 9px 14px;
   }
 }
+
+/* =====================================================================
+ * v5.49: Drafts Button Beside Compose, Auto-Save Status & Draft Cards
+ * ===================================================================== */
+.mf-compose-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.mf-compose-row .btn-sidebar-compose.mf-compose-btn {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+
+.mf-drafts-btn {
+  flex: 0 0 auto;
+  height: 46px;
+  min-height: 46px;
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--mf-line);
+  background: var(--mf-surface);
+  color: var(--mf-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mf-drafts-btn:hover {
+  background: var(--mf-hover);
+  border-color: var(--mf-line-strong);
+}
+
+.mf-drafts-btn.active {
+  background: var(--mf-hover);
+  border-color: var(--mf-ink);
+  color: var(--mf-ink);
+}
+
+.mf-drafts-btn .badge-count {
+  background: var(--mf-hover);
+  color: var(--mf-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+  min-width: 19px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  line-height: 1;
+}
+
+.mf-drafts-btn.active .badge-count {
+  background: var(--mf-button);
+  color: var(--mf-onbutton);
+}
+
+.mf-drafts-btn .badge-count.hidden {
+  display: none !important;
+}
+
+.compose-draft-status {
+  margin-right: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mf-muted);
+  white-space: nowrap;
+}
+
+.draft-inline-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 5px;
+  margin-right: 4px;
+  background: var(--mf-hover);
+  color: var(--mf-ink);
+  vertical-align: middle;
+}
+
+.msg-avatar-pill.draft-avatar {
+  background: var(--mf-side) !important;
+  color: var(--mf-muted) !important;
+  border: 1px solid var(--mf-line) !important;
+}
+
+.draft-delete-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--mf-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.draft-delete-icon-btn:hover {
+  background: var(--mf-danger-bg, rgba(198, 40, 40, 0.1));
+  color: var(--mf-danger, #c62828);
+}
+
+@media (max-width: 1023px) and (min-width: 769px) {
+  .mf-drafts-btn {
+    padding: 0 10px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 768px) {
+  .mf-drafts-btn {
+    display: none !important;
+  }
+}
