@@ -6682,12 +6682,23 @@ html[data-theme="dark"] .mf-nav-theme-btn .icon-moon { display: none; }
   flex: 1 1 auto !important;
   min-width: 0 !important;
   display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-columns: 1fr 1fr auto !important;
   gap: 3px !important;
   background: var(--mf-side) !important;
   padding: 4px !important;
   border: 1px solid var(--mf-line) !important;
   border-radius: 11px !important;
+}
+
+.folder-tab-btn.folder-tab-icon-only {
+  min-width: 38px !important;
+  padding: 0 9px !important;
+  flex-shrink: 0 !important;
+}
+
+.folder-tab-btn.folder-tab-icon-only svg {
+  display: block !important;
+  flex-shrink: 0 !important;
 }
 
 .folder-tab-btn {
@@ -6919,6 +6930,9 @@ html[data-theme="dark"] .mf-nav-theme-btn .icon-moon { display: none; }
   }
   .folder-tab-btn svg {
     display: none !important;
+  }
+  .folder-tab-btn.folder-tab-icon-only svg {
+    display: block !important;
   }
   .folder-tab-btn {
     font-size: 12px !important;

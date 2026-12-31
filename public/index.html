@@ -149,7 +149,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5.47">
+  <link rel="stylesheet" href="/style.css?v=5.48">
   <script src="/boot.js?v=5.43"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -527,13 +527,12 @@
                   <span class="folder-tab-label">Sent</span>
                   <span id="sentBadge" class="badge-count hidden">0</span>
                 </button>
-                <button type="button" id="tabTrash" class="folder-tab-btn" title="Trash (auto-deletes after 15 days)">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <button type="button" id="tabTrash" class="folder-tab-btn folder-tab-icon-only" title="Trash (auto-deletes after 15 days)" aria-label="Trash">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="3 6 5 6 21 6"></polyline>
                     <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
                     <path d="M10 11v6M14 11v6"></path>
                   </svg>
-                  <span class="folder-tab-label">Trash</span>
                   <span id="trashBadge" class="badge-count hidden">0</span>
                 </button>
               </div>
@@ -549,11 +548,6 @@
           <div class="mf-list-title">
             <span id="mfFolderTitle">Inbox</span>
             <span id="mfFolderCount">0</span>
-          </div>
-
-          <div id="trashInfoBar" class="trash-info-bar hidden" role="status">
-            <span>Auto-deletes after 15 days</span>
-            <button type="button" id="btnEmptyTrash" class="btn-empty-trash">Empty trash</button>
           </div>
 
           <!-- Gmail-style Mobile Pull-to-Refresh Indicator -->
@@ -1410,6 +1404,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.47"></script>
+  <script src="/app.js?v=5.48"></script>
 </body>
 </html>
