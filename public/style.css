@@ -11107,3 +11107,138 @@ html[data-theme="dark"] #emailFrame {
 .recipient-line.hidden {
   display: none !important;
 }
+
+/* v5.63: Easy Pro upgrade entry points across landing header, workspace navbar, sidebar, dropdown & drawer */
+.mf-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mf-header-pricing-link {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--mf-line, #dcdcd8);
+  background: var(--mf-surface, #ffffff);
+  color: var(--mf-ink, #171717);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.mf-header-pricing-link:hover {
+  background: var(--mf-hover, #e7e7e3);
+  border-color: var(--mf-line-strong, #c2c2bc);
+}
+
+.mf-nav-pro-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--mf-button, #171717);
+  background: var(--mf-button, #171717);
+  color: var(--mf-onbutton, #ffffff);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.mf-nav-pro-btn:hover {
+  opacity: 0.88;
+}
+
+.mf-nav-pro-btn.is-pro {
+  background: var(--mf-surface, #ffffff);
+  color: var(--mf-ink, #171717);
+  border-color: var(--mf-line-strong, #c2c2bc);
+}
+
+.dropdown-pro-item,
+.mobile-drawer-pro-link {
+  text-decoration: none !important;
+}
+
+.mf-sidebar-pro-wrap {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--mf-line, #dcdcd8);
+  background: var(--mf-side, #f1f1ef);
+  flex-shrink: 0;
+}
+
+.mf-sidebar-pro-card {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--mf-line-strong, #c2c2bc);
+  background: var(--mf-surface, #ffffff);
+  color: var(--mf-ink, #171717);
+  text-decoration: none;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.mf-sidebar-pro-card:hover {
+  border-color: var(--mf-ink, #171717);
+  background: var(--mf-hover, #e7e7e3);
+}
+
+.mf-sidebar-pro-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mf-sidebar-pro-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mf-ink, #171717);
+}
+
+.mf-sidebar-pro-price {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--mf-button, #171717);
+  color: var(--mf-onbutton, #ffffff);
+}
+
+.mf-sidebar-pro-card.is-pro .mf-sidebar-pro-price {
+  background: var(--mf-ok-bg, rgba(16, 185, 129, 0.14));
+  color: var(--mf-ok, #047857);
+}
+
+.mf-sidebar-pro-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--mf-muted, #696969);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+  .mf-nav-pro-btn {
+    display: none !important;
+  }
+  .mf-sidebar-pro-wrap {
+    display: none !important;
+  }
+  .mf-header-pricing-link {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+}

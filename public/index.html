@@ -150,7 +150,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="/boot.js?v=5.58"></script>
-  <link rel="stylesheet" href="/style.css?v=5.60">
+  <link rel="stylesheet" href="/style.css?v=5.63">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
@@ -198,6 +198,14 @@
       </div>
 
       <div class="nav-right">
+        <!-- Quick Pro Upgrade Pill -->
+        <a href="/pricing" id="navUpgradeProBtn" class="mf-nav-pro-btn" title="Upgrade to Coveset Pro ($5/mo)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l2.2 5.4L20 10.5l-4.4 3.8 1.3 5.7L12 17l-4.9 3 1.3-5.7L4 10.5l5.8-2.1L12 3z"></path>
+          </svg>
+          <span id="navUpgradeProLabel">Upgrade</span>
+        </a>
+
         <!-- Theme Toggle Pill (Synced with Auth View) -->
         <button type="button" id="navThemeBtn" class="mf-nav-theme-btn" aria-label="Toggle color theme" title="Toggle light/dark theme">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>
@@ -273,6 +281,14 @@
                 <span id="savedCountBadge" class="count-pill menu-count-pill">0</span>
               </button>
 
+              <a href="/pricing" id="dropdownProLink" class="dropdown-menu-item dropdown-pro-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3l2.2 5.4L20 10.5l-4.4 3.8 1.3 5.7L12 17l-4.9 3 1.3-5.7L4 10.5l5.8-2.1L12 3z"></path>
+                </svg>
+                <span class="menu-item-label" id="dropdownProLabel">Upgrade to Pro</span>
+                <span class="count-pill menu-count-pill" id="dropdownProPill">$5/mo</span>
+              </a>
+
               <button id="dropdownSettingsBtn" class="dropdown-menu-item">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="3"></circle>
@@ -309,13 +325,16 @@
             <span class="mf-brand-name">Coveset</span>
             <span class="mf-brand-caption">Workspace</span>
           </a>
-          <div class="mf-theme" role="group" aria-label="Color theme">
+          <div class="mf-header-actions">
+            <a href="/pricing" class="mf-header-pricing-link">Pricing</a>
+            <div class="mf-theme" role="group" aria-label="Color theme">
             <button type="button" id="mfLightBtn" class="active" aria-label="Light theme" aria-pressed="true" title="Light theme">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>
             </button>
             <button type="button" id="mfDarkBtn" aria-label="Dark theme" aria-pressed="false" title="Dark theme">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20.5 15A9 9 0 0 1 9 3.5a9 9 0 1 0 11.5 11.5z"/></svg>
             </button>
+            </div>
           </div>
         </header>
 
@@ -571,6 +590,22 @@
 
           <!-- Message List -->
           <div id="messagesContainer" class="messages-container mf-messages"></div>
+
+          <!-- Compact Sidebar Pro Upgrade Card -->
+          <div class="mf-sidebar-pro-wrap">
+            <a href="/pricing" id="sidebarProCard" class="mf-sidebar-pro-card">
+              <div class="mf-sidebar-pro-top">
+                <span class="mf-sidebar-pro-title">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l2.2 5.4L20 10.5l-4.4 3.8 1.3 5.7L12 17l-4.9 3 1.3-5.7L4 10.5l5.8-2.1L12 3z"></path>
+                  </svg>
+                  <span id="sidebarProTitle">Coveset Pro</span>
+                </span>
+                <span class="mf-sidebar-pro-price" id="sidebarProPrice">$5/mo</span>
+              </div>
+              <div class="mf-sidebar-pro-sub" id="sidebarProSub">15 MB files · 1-year history · Priority support</div>
+            </a>
+          </div>
         </aside>
 
         <!-- READER PANE -->
@@ -1558,6 +1593,13 @@
     </nav>
 
     <div class="mobile-drawer-foot">
+      <a href="/pricing" id="mobileDrawerPro" class="mobile-drawer-item mobile-drawer-pro-link">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3l2.2 5.4L20 10.5l-4.4 3.8 1.3 5.7L12 17l-4.9 3 1.3-5.7L4 10.5l5.8-2.1L12 3z"></path>
+        </svg>
+        <span class="mobile-drawer-label" id="mobileDrawerProLabel">Upgrade to Pro</span>
+        <span class="mobile-drawer-badge" id="mobileDrawerProBadge">$5</span>
+      </a>
       <button type="button" id="mobileDrawerSettings" class="mobile-drawer-item">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
@@ -1568,6 +1610,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.62"></script>
+  <script src="/app.js?v=5.63"></script>
 </body>
 </html>

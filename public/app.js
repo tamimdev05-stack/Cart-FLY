@@ -1655,8 +1655,8 @@ function renderActiveSession() {
   const settingsPlanBadge = document.getElementById('settingsPlanBadge');
   const settingsPlanDesc = document.getElementById('settingsPlanDesc');
   const settingsUpgradeLink = document.getElementById('settingsUpgradeLink');
+  const isPro = Boolean(currentAccount && (currentAccount.plan === 'pro' || (currentAccount.billing && currentAccount.billing.plan === 'pro')));
   if (settingsPlanBadge && settingsPlanDesc) {
-    const isPro = Boolean(currentAccount && (currentAccount.plan === 'pro' || (currentAccount.billing && currentAccount.billing.plan === 'pro')));
     settingsPlanBadge.textContent = isPro ? 'Coveset Pro' : 'Free';
     settingsPlanDesc.textContent = isPro
       ? '15 MB attachments, 1-year retention, unlimited saved accounts, and priority support.'
@@ -1664,6 +1664,35 @@ function renderActiveSession() {
     if (settingsUpgradeLink) {
       settingsUpgradeLink.textContent = isPro ? 'View plan' : 'Upgrade to Pro';
     }
+  }
+  const navUpgradeProBtn = document.getElementById('navUpgradeProBtn');
+  const navUpgradeProLabel = document.getElementById('navUpgradeProLabel');
+  if (navUpgradeProBtn && navUpgradeProLabel) {
+    navUpgradeProBtn.classList.toggle('is-pro', isPro);
+    navUpgradeProLabel.textContent = isPro ? 'Pro' : 'Upgrade';
+    navUpgradeProBtn.title = isPro ? 'Coveset Pro active' : 'Upgrade to Coveset Pro ($5/mo)';
+  }
+  const dropdownProLabel = document.getElementById('dropdownProLabel');
+  const dropdownProPill = document.getElementById('dropdownProPill');
+  if (dropdownProLabel && dropdownProPill) {
+    dropdownProLabel.textContent = isPro ? 'Coveset Pro' : 'Upgrade to Pro';
+    dropdownProPill.textContent = isPro ? 'Active' : '$5/mo';
+  }
+  const sidebarProCard = document.getElementById('sidebarProCard');
+  const sidebarProPrice = document.getElementById('sidebarProPrice');
+  const sidebarProSub = document.getElementById('sidebarProSub');
+  if (sidebarProCard && sidebarProPrice && sidebarProSub) {
+    sidebarProCard.classList.toggle('is-pro', isPro);
+    sidebarProPrice.textContent = isPro ? 'Active' : '$5/mo';
+    sidebarProSub.textContent = isPro
+      ? '15 MB files · 1-year history enabled'
+      : '15 MB files · 1-year history · Priority support';
+  }
+  const mobileDrawerProLabel = document.getElementById('mobileDrawerProLabel');
+  const mobileDrawerProBadge = document.getElementById('mobileDrawerProBadge');
+  if (mobileDrawerProLabel && mobileDrawerProBadge) {
+    mobileDrawerProLabel.textContent = isPro ? 'Coveset Pro' : 'Upgrade to Pro';
+    mobileDrawerProBadge.textContent = isPro ? 'Active' : '$5';
   }
 
   // Workspace View
@@ -3105,7 +3134,7 @@ function renderMessagesList(filterText = '') {
           </div>
         </div>
         <div class="msg-subject-line">${escapeHtml(msg.subject || '(No Subject)')}</div>
-        <div class="msg-snippet-text">${escapeHtml(msg.intro || '')}</div>
+        <div class="msg-snippet-text">${escapeHtml(cleanSnippetText(msg.intro || ''))}</div>
         ${trashTagsHtml}
       </div>
     `;
@@ -3419,6 +3448,25 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+function cleanSnippetText(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  if (!/[<>]/.test(raw) && !/&[a-z#0-9]+;/i.test(raw)) return raw;
+  const cleaned = raw
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/<[^>]*$/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#039;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || 'Open message to view';
 }
 
 function linkify(text) {
