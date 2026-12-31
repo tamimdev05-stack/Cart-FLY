@@ -3261,6 +3261,15 @@ export default {
           ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#171717;">${cleanHtml}</div>`
           : (cleanText ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${cleanText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
 
+        // Built-in growth footer for Free accounts (automatically removed on active Coveset Pro)
+        const isProSender = senderBilling && senderBilling.plan === 'pro';
+        const outboundHtml = isProSender
+          ? safeHtml
+          : `${safeHtml}<div style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e5e3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:12px;color:#737373;">Sent with <a href="https://coveset.com/?utm_source=email_footer&amp;utm_medium=product" style="color:#171717;text-decoration:none;font-weight:600;" target="_blank" rel="noopener noreferrer">Coveset</a></div>`;
+        const outboundText = isProSender
+          ? (cleanText || cleanSubject)
+          : `${cleanText || cleanSubject}\n\n--\nSent with Coveset (https://coveset.com/?utm_source=email_footer&utm_medium=product)`;
+
         const brevoSenderEmail = senderAddress.endsWith('@coveset.com')
           ? senderAddress
           : (env.BREVO_SENDER_EMAIL || 'noreply@coveset.com');
@@ -3273,9 +3282,10 @@ export default {
             name: senderDisplayName,
             email: senderAddress
           },
-          to: parsedTo.valid.map(email => ({ email })),
+          to: parsedTo.valid.length ? parsedTo.valid.map(email => ({ email })) : [],
           subject: cleanSubject,
-          htmlContent: safeHtml
+          htmlContent: outboundHtml,
+          textContent: outboundText
         };
         if (parsedCc.valid.length > 0) {
           brevoPayload.cc = parsedCc.valid.map(email => ({ email }));
@@ -3304,8 +3314,8 @@ export default {
               to: parsedTo.valid.length === 1 ? parsedTo.valid[0] : parsedTo.valid,
               replyTo: senderAddress,
               subject: cleanSubject,
-              text: cleanText || cleanSubject,
-              html: safeHtml
+              text: outboundText,
+              html: outboundHtml
             };
             if (parsedCc.valid.length > 0) {
               cfMsg.cc = parsedCc.valid.length === 1 ? parsedCc.valid[0] : parsedCc.valid;
