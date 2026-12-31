@@ -486,6 +486,34 @@ window.addEventListener('DOMContentLoaded', () => {
     try { legacyParsed = JSON.parse(saved); } catch (e) {}
   }
 
+  // Synchronously hydrate navbar name/avatar & active folder from cache to avoid "User" / blank flash
+  if (legacyParsed && legacyParsed.address) {
+    currentAccount = legacyParsed;
+    const shortHandle = getShortName(legacyParsed.address);
+    renderProfileAvatars();
+    if (navUsername) {
+      const displayLabel = legacyParsed.fullName
+        ? legacyParsed.fullName.split(/\s+/)[0]
+        : shortHandle;
+      navUsername.textContent = displayLabel;
+      navUsername.title = legacyParsed.fullName
+        ? `${legacyParsed.fullName} (${legacyParsed.address})`
+        : legacyParsed.address;
+    }
+    if (dropdownEmail) dropdownEmail.textContent = legacyParsed.address;
+    if (profileContainer) profileContainer.classList.remove('hidden');
+    if (loggedOutButtons) loggedOutButtons.classList.add('hidden');
+    currentFolder = /\/trash(?:\/[^/]+)?\/?$/i.test(location.pathname || '')
+      ? 'trash'
+      : (/\/drafts\/?$/i.test(location.pathname || '')
+          ? 'drafts'
+          : (/\/sent(?:\/[^/]+)?\/?$/i.test(location.pathname || '') ? 'sent' : 'inbox'));
+    if (tabInbox) tabInbox.classList.toggle('active', currentFolder === 'inbox');
+    if (tabSent) tabSent.classList.toggle('active', currentFolder === 'sent');
+    if (tabDrafts) tabDrafts.classList.toggle('active', currentFolder === 'drafts');
+    if (tabTrash) tabTrash.classList.toggle('active', currentFolder === 'trash');
+  }
+
   (async () => {
     try {
       const meHeaders = {};
