@@ -362,6 +362,298 @@ async function getAuthoritativeInbox(env, address) {
   }
 }
 
+const TRASH_RETENTION_MS = 15 * 24 * 60 * 60 * 1000; // 15 days
+
+async function addToDeletedSet(env, cleanAddress, ids) {
+  if (!cleanAddress || !ids || ids.length === 0) return;
+  const deletedKey = `deleted:${cleanAddress}`;
+  try {
+    const rawDel = await env.MAIL_KV.get(deletedKey);
+    let delArr = rawDel ? JSON.parse(rawDel) : [];
+    if (!Array.isArray(delArr)) delArr = [];
+    const merged = [...ids, ...delArr.filter(existing => !ids.includes(existing))].slice(0, 1000);
+    await env.MAIL_KV.put(deletedKey, JSON.stringify(merged));
+  } catch (e) {}
+}
+
+async function removeFromDeletedSet(env, cleanAddress, ids) {
+  if (!cleanAddress || !ids || ids.length === 0) return;
+  const deletedKey = `deleted:${cleanAddress}`;
+  try {
+    const rawDel = await env.MAIL_KV.get(deletedKey);
+    if (!rawDel) return;
+    const delArr = JSON.parse(rawDel);
+    if (!Array.isArray(delArr)) return;
+    const removeSet = new Set(ids);
+    const filtered = delArr.filter(existing => !removeSet.has(existing));
+    if (filtered.length !== delArr.length) {
+      await env.MAIL_KV.put(deletedKey, JSON.stringify(filtered));
+    }
+  } catch (e) {}
+}
+
+async function deleteMessageArtifacts(env, cleanAddress, id) {
+  if (!id) return;
+  if (env.MAIL_DB && cleanAddress) {
+    try {
+      await env.MAIL_DB.prepare('DELETE FROM messages WHERE id = ? AND recipient = ?')
+        .bind(id, cleanAddress)
+        .run();
+    } catch (e) {}
+  }
+  if (env.MAIL_R2) {
+    await env.MAIL_R2.delete(`bodies/${id}.json`).catch(() => {});
+  }
+  try {
+    await env.MAIL_KV.delete(`body:${id}`);
+  } catch (e) {}
+}
+
+async function getAuthoritativeTrash(env, address) {
+  if (!address) return [];
+  const cleanAddress = address.trim().toLowerCase();
+  const trashKey = `trash:${cleanAddress}`;
+  const cutoffTs = Date.now() - TRASH_RETENTION_MS;
+  let trashList = [];
+
+  try {
+    const rawTrash = await env.MAIL_KV.get(trashKey);
+    if (rawTrash) {
+      const parsed = JSON.parse(rawTrash);
+      if (Array.isArray(parsed)) trashList = parsed.filter(m => m && m.id);
+    }
+  } catch (e) {}
+
+  const active = [];
+  const expired = [];
+  for (const item of trashList) {
+    const tTs = Number(item.trashedTs) || (item.trashedAt ? new Date(item.trashedAt).getTime() : Date.now());
+    if (tTs <= cutoffTs) {
+      expired.push(item);
+    } else {
+      active.push({
+        ...item,
+        trashedTs: tTs,
+        trashedAt: item.trashedAt || new Date(tTs).toISOString(),
+        expiresAt: item.expiresAt || new Date(tTs + TRASH_RETENTION_MS).toISOString()
+      });
+    }
+  }
+
+  if (expired.length > 0) {
+    const expiredIds = expired.map(m => m.id);
+    for (const oldId of expiredIds) {
+      await deleteMessageArtifacts(env, cleanAddress, oldId);
+    }
+    await addToDeletedSet(env, cleanAddress, expiredIds);
+    await env.MAIL_KV.put(trashKey, JSON.stringify(active)).catch(() => {});
+  }
+
+  active.sort((a, b) => (b.trashedTs || 0) - (a.trashedTs || 0));
+  return active;
+}
+
+async function moveMessageToTrash(env, address, id) {
+  const cleanAddress = address.trim().toLowerCase();
+  const inboxKey = `inbox:${cleanAddress}`;
+  const sentKey = `sent:${cleanAddress}`;
+  const trashKey = `trash:${cleanAddress}`;
+
+  const trashList = await getAuthoritativeTrash(env, cleanAddress);
+  const existingInTrash = trashList.find(m => m.id === id);
+  if (existingInTrash) {
+    return { found: true, alreadyInTrash: true, item: existingInTrash };
+  }
+
+  let targetMeta = null;
+  let originalFolder = 'inbox';
+
+  const inboxList = await getAuthoritativeInbox(env, cleanAddress);
+  const inboxIdx = inboxList.findIndex(m => m.id === id);
+  if (inboxIdx !== -1) {
+    targetMeta = inboxList[inboxIdx];
+    originalFolder = 'inbox';
+  }
+
+  let sentList = [];
+  try {
+    const rawSent = await env.MAIL_KV.get(sentKey);
+    if (rawSent) {
+      const parsed = JSON.parse(rawSent);
+      if (Array.isArray(parsed)) sentList = parsed;
+    }
+  } catch (e) {}
+
+  if (!targetMeta) {
+    const sentIdx = sentList.findIndex(m => m.id === id);
+    if (sentIdx !== -1) {
+      targetMeta = sentList[sentIdx];
+      originalFolder = 'sent';
+    }
+  }
+
+  // D1 fallback if message wasn't yet reflected in KV list
+  if (!targetMeta && env.MAIL_DB) {
+    try {
+      const row = await env.MAIL_DB.prepare(
+        'SELECT id, folder, from_json, to_json, subject, intro, seen, created_at, timestamp FROM messages WHERE id = ? AND recipient = ? LIMIT 1'
+      ).bind(id, cleanAddress).first();
+      if (row && row.id) {
+        originalFolder = row.folder === 'sent' ? 'sent' : 'inbox';
+        targetMeta = {
+          id: row.id,
+          from: JSON.parse(row.from_json || '{}'),
+          to: JSON.parse(row.to_json || '[]'),
+          subject: row.subject || '(No Subject)',
+          intro: row.intro || '',
+          seen: !!row.seen,
+          createdAt: row.created_at,
+          timestamp: row.timestamp,
+          isSent: originalFolder === 'sent'
+        };
+      }
+    } catch (e) {}
+  }
+
+  if (!targetMeta) {
+    return { found: false };
+  }
+
+  const nowTs = Date.now();
+  const trashedItem = {
+    ...targetMeta,
+    id,
+    originalFolder,
+    isSent: originalFolder === 'sent' || !!targetMeta.isSent,
+    trashedTs: nowTs,
+    trashedAt: new Date(nowTs).toISOString(),
+    expiresAt: new Date(nowTs + TRASH_RETENTION_MS).toISOString()
+  };
+
+  if (env.MAIL_DB) {
+    try {
+      await env.MAIL_DB.prepare('UPDATE messages SET folder = ? WHERE id = ? AND recipient = ?')
+        .bind('trash', id, cleanAddress)
+        .run();
+    } catch (e) {}
+  }
+
+  await addToDeletedSet(env, cleanAddress, [id]);
+
+  if (inboxIdx !== -1) {
+    await env.MAIL_KV.put(inboxKey, JSON.stringify(inboxList.filter(m => m.id !== id))).catch(() => {});
+  }
+  if (sentList.some(m => m.id === id)) {
+    await env.MAIL_KV.put(sentKey, JSON.stringify(sentList.filter(m => m.id !== id))).catch(() => {});
+  }
+
+  const nextTrash = [trashedItem, ...trashList.filter(m => m.id !== id)].slice(0, 1000);
+  await env.MAIL_KV.put(trashKey, JSON.stringify(nextTrash));
+
+  return { found: true, alreadyInTrash: false, item: trashedItem, originalFolder };
+}
+
+async function restoreMessageFromTrash(env, address, id) {
+  const cleanAddress = address.trim().toLowerCase();
+  const inboxKey = `inbox:${cleanAddress}`;
+  const sentKey = `sent:${cleanAddress}`;
+  const trashKey = `trash:${cleanAddress}`;
+
+  const trashList = await getAuthoritativeTrash(env, cleanAddress);
+  const target = trashList.find(m => m.id === id);
+  if (!target) {
+    return { found: false };
+  }
+
+  const originalFolder = target.originalFolder === 'sent' || target.isSent ? 'sent' : 'inbox';
+  const restored = { ...target };
+  delete restored.trashedAt;
+  delete restored.trashedTs;
+  delete restored.expiresAt;
+  delete restored.originalFolder;
+
+  await removeFromDeletedSet(env, cleanAddress, [id]);
+
+  if (env.MAIL_DB) {
+    try {
+      await env.MAIL_DB.prepare('UPDATE messages SET folder = ? WHERE id = ? AND recipient = ?')
+        .bind(originalFolder, id, cleanAddress)
+        .run();
+    } catch (e) {}
+  }
+
+  if (originalFolder === 'sent') {
+    let sentList = [];
+    try {
+      const rawSent = await env.MAIL_KV.get(sentKey);
+      if (rawSent) {
+        const parsed = JSON.parse(rawSent);
+        if (Array.isArray(parsed)) sentList = parsed;
+      }
+    } catch (e) {}
+    restored.isSent = true;
+    const nextSent = [restored, ...sentList.filter(m => m.id !== id)]
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      .slice(0, 500);
+    await env.MAIL_KV.put(sentKey, JSON.stringify(nextSent));
+  } else {
+    const inboxList = await getAuthoritativeInbox(env, cleanAddress);
+    const nextInbox = [restored, ...inboxList.filter(m => m.id !== id)]
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      .slice(0, 1000);
+    await env.MAIL_KV.put(inboxKey, JSON.stringify(nextInbox));
+  }
+
+  const nextTrash = trashList.filter(m => m.id !== id);
+  await env.MAIL_KV.put(trashKey, JSON.stringify(nextTrash));
+
+  return { found: true, restoredTo: originalFolder, message: restored };
+}
+
+async function permanentlyDeleteMessage(env, address, id) {
+  const cleanAddress = address.trim().toLowerCase();
+  const inboxKey = `inbox:${cleanAddress}`;
+  const sentKey = `sent:${cleanAddress}`;
+  const trashKey = `trash:${cleanAddress}`;
+
+  await deleteMessageArtifacts(env, cleanAddress, id);
+  await addToDeletedSet(env, cleanAddress, [id]);
+
+  try {
+    const currentInbox = await getAuthoritativeInbox(env, cleanAddress);
+    const nextInbox = currentInbox.filter(m => m.id !== id);
+    if (nextInbox.length !== currentInbox.length) {
+      await env.MAIL_KV.put(inboxKey, JSON.stringify(nextInbox));
+    }
+  } catch (e) {}
+
+  try {
+    const rawSent = await env.MAIL_KV.get(sentKey);
+    if (rawSent) {
+      const parsed = JSON.parse(rawSent);
+      if (Array.isArray(parsed)) {
+        const nextSent = parsed.filter(m => m.id !== id);
+        if (nextSent.length !== parsed.length) {
+          await env.MAIL_KV.put(sentKey, JSON.stringify(nextSent));
+        }
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const rawTrash = await env.MAIL_KV.get(trashKey);
+    if (rawTrash) {
+      const parsed = JSON.parse(rawTrash);
+      if (Array.isArray(parsed)) {
+        const nextTrash = parsed.filter(m => m.id !== id);
+        if (nextTrash.length !== parsed.length) {
+          await env.MAIL_KV.put(trashKey, JSON.stringify(nextTrash));
+        }
+      }
+    }
+  } catch (e) {}
+}
+
 // Helper: Server-Side Automatic Google Drive Database Sync Engine
 async function syncMailboxToGoogleDriveServer(rawEnv, address, authOptions = {}) {
   const env = createSmartEnv(rawEnv);
@@ -1449,6 +1741,7 @@ export default {
           await Promise.all([
             env.MAIL_KV.delete(`inbox:${address}`),
             env.MAIL_KV.delete(`sent:${address}`),
+            env.MAIL_KV.delete(`trash:${address}`),
             env.MAIL_KV.delete(`deleted:${address}`)
           ]);
           if (env.MAIL_DB) {
@@ -1947,6 +2240,9 @@ export default {
             try {
               const row = await env.MAIL_DB.prepare('SELECT * FROM messages WHERE id = ? LIMIT 1').bind(id).first();
               if (row && row.id) {
+                if (row.recipient && row.recipient.toLowerCase() !== authenticatedAddress) {
+                  return jsonResponse({ success: false, error: 'Message content not found' }, 404);
+                }
                 message = {
                   id: row.id,
                   subject: row.subject || '(No Subject)',
@@ -2043,55 +2339,120 @@ export default {
         }
 
         if (method === 'DELETE') {
-          if (env.MAIL_DB) {
-            try {
-              await env.MAIL_DB.prepare('DELETE FROM messages WHERE id = ? AND recipient = ?')
-                .bind(id, authenticatedAddress)
-                .run();
-            } catch (e) {}
+          const isPermanent = url.searchParams.get('permanent') === '1' || url.searchParams.get('permanent') === 'true';
+          if (isPermanent) {
+            await permanentlyDeleteMessage(env, authenticatedAddress, id);
+            if (ctx && typeof ctx.waitUntil === 'function') {
+              ctx.waitUntil(syncMailboxToGoogleDriveServer(env, authenticatedAddress).catch(() => {}));
+            }
+            return jsonResponse({ success: true, deleted: true, message: 'Message permanently deleted' });
           }
 
-          // Record in deleted set so eventual consistency never resurrects a deleted email
-          const deletedKey = `deleted:${authenticatedAddress}`;
-          try {
-            const rawDel = await env.MAIL_KV.get(deletedKey);
-            let delArr = rawDel ? JSON.parse(rawDel) : [];
-            if (!Array.isArray(delArr)) delArr = [];
-            if (!delArr.includes(id)) {
-              delArr = [id, ...delArr].slice(0, 500);
-              await env.MAIL_KV.put(deletedKey, JSON.stringify(delArr));
-            }
-          } catch (e) {}
-
-          // Remove from user's authoritative inbox list
-          const inboxKey = `inbox:${authenticatedAddress}`;
-          try {
-            const currentList = await getAuthoritativeInbox(env, authenticatedAddress);
-            const list = currentList.filter(m => m.id !== id);
-            await env.MAIL_KV.put(inboxKey, JSON.stringify(list));
-          } catch(e) {}
-
-          // Also remove from user's sent list
-          const sentKey = `sent:${authenticatedAddress}`;
-          try {
-            const rawSent = await env.MAIL_KV.get(sentKey);
-            if (rawSent) {
-              const list = JSON.parse(rawSent).filter(m => m.id !== id);
-              await env.MAIL_KV.put(sentKey, JSON.stringify(list));
-            }
-          } catch(e) {}
-
-          // Delete message body
-          try {
-            await env.MAIL_KV.delete(bodyKey);
-          } catch(e) {}
+          const moved = await moveMessageToTrash(env, authenticatedAddress, id);
+          if (!moved.found) {
+            return jsonResponse({ success: false, error: 'Message not found' }, 404);
+          }
 
           if (ctx && typeof ctx.waitUntil === 'function') {
             ctx.waitUntil(syncMailboxToGoogleDriveServer(env, authenticatedAddress).catch(() => {}));
           }
 
-          return jsonResponse({ success: true, message: 'Message deleted successfully' });
+          return jsonResponse({
+            success: true,
+            trashed: true,
+            alreadyInTrash: !!moved.alreadyInTrash,
+            originalFolder: moved.originalFolder || moved.item?.originalFolder || 'inbox',
+            retentionDays: 15,
+            item: moved.item,
+            message: 'Moved to Trash. Auto-deletes after 15 days.'
+          });
         }
+      }
+
+      // 5B. Restore Message from Trash (POST /api/messages/:id/restore or /api/trash/:id/restore)
+      const restoreMatch = pathname.match(/^\/(?:messages|trash)\/([^/?]+)\/restore$/);
+      if (restoreMatch && method === 'POST') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        const id = restoreMatch[1];
+        const result = await restoreMessageFromTrash(env, authenticatedAddress, id);
+        if (!result.found) {
+          return jsonResponse({ success: false, error: 'Message not found in Trash.' }, 404);
+        }
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(syncMailboxToGoogleDriveServer(env, authenticatedAddress).catch(() => {}));
+        }
+        return jsonResponse({
+          success: true,
+          restoredTo: result.restoredTo,
+          message: result.message
+        });
+      }
+
+      // 5C. Trash List (GET /api/trash) & Empty Trash (POST /api/trash/empty or DELETE /api/trash)
+      if (pathname === '/trash' && method === 'GET') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        const messages = await getAuthoritativeTrash(env, authenticatedAddress);
+        return jsonResponse({
+          success: true,
+          messages,
+          total: messages.length,
+          retentionDays: 15
+        });
+      }
+
+      if ((pathname === '/trash/empty' && method === 'POST') || (pathname === '/trash' && method === 'DELETE')) {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        const trashList = await getAuthoritativeTrash(env, authenticatedAddress);
+        const ids = trashList.map(m => m.id);
+        for (const tid of ids) {
+          await deleteMessageArtifacts(env, authenticatedAddress, tid);
+        }
+        if (env.MAIL_DB) {
+          try {
+            const orphanRows = await env.MAIL_DB.prepare(
+              'SELECT id FROM messages WHERE recipient = ? AND folder = ?'
+            ).bind(authenticatedAddress, 'trash').all();
+            const orphanIds = (orphanRows && Array.isArray(orphanRows.results)) ? orphanRows.results.map(r => r.id) : [];
+            for (const oid of orphanIds) {
+              await deleteMessageArtifacts(env, authenticatedAddress, oid);
+              if (!ids.includes(oid)) ids.push(oid);
+            }
+          } catch (e) {}
+        }
+        await addToDeletedSet(env, authenticatedAddress, ids);
+        await env.MAIL_KV.delete(`trash:${authenticatedAddress}`).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(syncMailboxToGoogleDriveServer(env, authenticatedAddress).catch(() => {}));
+        }
+        return jsonResponse({
+          success: true,
+          deletedCount: ids.length,
+          message: 'Trash emptied'
+        });
+      }
+
+      // 5D. Delete Single Message Permanently from Trash (DELETE /api/trash/:id)
+      const trashItemMatch = pathname.match(/^\/trash\/([^/?]+)$/);
+      if (trashItemMatch && method === 'DELETE') {
+        if (!authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
+        }
+        const id = trashItemMatch[1];
+        await permanentlyDeleteMessage(env, authenticatedAddress, id);
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(syncMailboxToGoogleDriveServer(env, authenticatedAddress).catch(() => {}));
+        }
+        return jsonResponse({
+          success: true,
+          deleted: true,
+          message: 'Message permanently deleted'
+        });
       }
 
       // 6. Source by ID
@@ -2978,6 +3339,8 @@ export default {
           `acc:${authenticatedAddress}`,
           `inbox:${authenticatedAddress}`,
           `sent:${authenticatedAddress}`,
+          `trash:${authenticatedAddress}`,
+          `deleted:${authenticatedAddress}`,
           `blocklist:${authenticatedAddress}`,
           `gdrive:${authenticatedAddress}`,
           `avatar_rl:${authenticatedAddress}`
@@ -3048,6 +3411,45 @@ export default {
 
     try {
       if (env.MAIL_DB) {
+        // 0. 15-day Trash auto-cleanup (permanently remove expired trashed emails)
+        let deletedTrashCount = 0;
+        const trashCutoffTs = Date.now() - TRASH_RETENTION_MS;
+        try {
+          const trashRows = await env.MAIL_DB.prepare(
+            "SELECT k, v FROM kv_store WHERE k LIKE 'trash:%' LIMIT 500"
+          ).all();
+          for (const row of (trashRows?.results || [])) {
+            const addr = String(row.k || '').replace(/^trash:/, '').trim().toLowerCase();
+            if (!addr) continue;
+            let arr = [];
+            try { arr = JSON.parse(row.v || '[]'); } catch (e) {}
+            if (!Array.isArray(arr) || arr.length === 0) continue;
+            const keep = [];
+            const expiredIds = [];
+            for (const m of arr) {
+              if (!m || !m.id) continue;
+              const tTs = Number(m.trashedTs) || (m.trashedAt ? new Date(m.trashedAt).getTime() : Date.now());
+              if (tTs <= trashCutoffTs) {
+                expiredIds.push(m.id);
+              } else {
+                keep.push(m);
+              }
+            }
+            if (expiredIds.length > 0) {
+              for (const expId of expiredIds) {
+                await deleteMessageArtifacts(env, addr, expId);
+                deletedTrashCount++;
+              }
+              await addToDeletedSet(env, addr, expiredIds);
+              await env.MAIL_DB.prepare(
+                'UPDATE kv_store SET v = ?, updated_at = ? WHERE k = ?'
+              ).bind(JSON.stringify(keep), Date.now(), row.k).run();
+            }
+          }
+        } catch (trashErr) {
+          console.warn('15-day trash cleanup error:', trashErr.message);
+        }
+
         // 1. Delete R2 objects for expired messages if MAIL_R2 is bound
         if (env.MAIL_R2) {
           try {
@@ -3091,7 +3493,7 @@ export default {
           } catch (e) {}
         }
 
-        console.log('60-day auto-cleanup completed:', { deletedMessages: delMsgs?.meta?.changes || 0, cutoffIso: new Date(cutoffTs).toISOString() });
+        console.log('Daily auto-cleanup completed:', { deletedTrash: deletedTrashCount, deletedMessages: delMsgs?.meta?.changes || 0, cutoffIso: new Date(cutoffTs).toISOString() });
       }
     } catch (err) {
       console.error('Scheduled cleanup error:', err.message);

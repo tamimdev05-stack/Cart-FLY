@@ -6682,8 +6682,8 @@ html[data-theme="dark"] .mf-nav-theme-btn .icon-moon { display: none; }
   flex: 1 1 auto !important;
   min-width: 0 !important;
   display: grid !important;
-  grid-template-columns: 1fr 1fr !important;
-  gap: 4px !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 3px !important;
   background: var(--mf-side) !important;
   padding: 4px !important;
   border: 1px solid var(--mf-line) !important;
@@ -6694,15 +6694,15 @@ html[data-theme="dark"] .mf-nav-theme-btn .icon-moon { display: none; }
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 6px !important;
+  gap: 4px !important;
   height: 36px !important;
   min-width: 0 !important;
   border: none !important;
   background: transparent !important;
   color: var(--mf-muted) !important;
   border-radius: 8px !important;
-  padding: 0 8px !important;
-  font-size: 13.5px !important;
+  padding: 0 5px !important;
+  font-size: 12.5px !important;
   font-weight: 550 !important;
   white-space: nowrap !important;
   box-shadow: none !important;
@@ -6916,6 +6916,14 @@ html[data-theme="dark"] .mf-nav-theme-btn .icon-moon { display: none; }
     width: 300px !important;
     min-width: 300px !important;
     max-width: 300px !important;
+  }
+  .folder-tab-btn svg {
+    display: none !important;
+  }
+  .folder-tab-btn {
+    font-size: 12px !important;
+    padding: 0 3px !important;
+    gap: 3px !important;
   }
 }
 
@@ -10246,5 +10254,146 @@ html[data-theme="dark"] .coveset-logo-dark {
   .mf-switch {
     margin-top: 9px;
     font-size: 13px;
+  }
+}
+
+/* =====================================================================
+ * v5.47: 15-Day Trash Folder, Restore, Instant Delete & Toast Undo
+ * ===================================================================== */
+.trash-info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px 9px 20px;
+  background: var(--mf-side, #f1f1ef);
+  border-bottom: 1px solid var(--mf-line, #dcdcd8);
+  color: var(--mf-muted, #696969);
+  font-size: 12px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.trash-info-bar.hidden {
+  display: none !important;
+}
+
+.btn-empty-trash {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--mf-danger-line, rgba(198, 40, 40, 0.28));
+  background: var(--mf-danger-bg, rgba(198, 40, 40, 0.08));
+  color: var(--mf-danger, #c62828);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background-color 0.14s ease;
+}
+
+.btn-empty-trash:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.btn-empty-trash:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.trash-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.trash-pill,
+.trash-expiry-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.trash-pill {
+  background: var(--mf-hover, #e7e7e3);
+  color: var(--mf-muted, #696969);
+}
+
+.trash-expiry-pill {
+  background: transparent;
+  border: 1px solid var(--mf-line, #dcdcd8);
+  color: var(--mf-muted, #696969);
+}
+
+.trash-expiry-pill.is-urgent {
+  border-color: var(--mf-danger-line, rgba(198, 40, 40, 0.3));
+  background: var(--mf-danger-bg, rgba(198, 40, 40, 0.08));
+  color: var(--mf-danger, #c62828);
+}
+
+.trash-reader-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--mf-danger-bg, rgba(198, 40, 40, 0.08));
+  border-bottom: 1px solid var(--mf-danger-line, rgba(198, 40, 40, 0.25));
+  color: var(--mf-ink, #171717);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.trash-reader-banner.hidden {
+  display: none !important;
+}
+
+.btn-restore-msg.hidden {
+  display: none !important;
+}
+
+.btn-delete-msg.is-permanent {
+  background: var(--mf-danger-bg, rgba(198, 40, 40, 0.09)) !important;
+  border-color: var(--mf-danger-line, rgba(198, 40, 40, 0.32)) !important;
+  color: var(--mf-danger, #c62828) !important;
+}
+
+#toast.show {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  pointer-events: auto !important;
+}
+
+.toast-action-btn {
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.toast-action-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+@media (max-width: 768px) {
+  .trash-info-bar {
+    padding: 9px 14px;
   }
 }

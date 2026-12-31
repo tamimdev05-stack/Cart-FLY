@@ -84,13 +84,25 @@ function getSearchQuery() {
 }
 
 // Folder State & Elements
-let currentFolder = 'inbox'; // 'inbox' | 'sent'
+let currentFolder = 'inbox'; // 'inbox' | 'sent' | 'trash'
 let sentMessages = [];
+let trashMessages = [];
 let hasLoadedInboxOnce = false;
 let hasLoadedSentOnce = false;
+let hasLoadedTrashOnce = false;
 const tabInbox = document.getElementById('tabInbox');
 const tabSent = document.getElementById('tabSent');
+const tabTrash = document.getElementById('tabTrash');
 const sentBadge = document.getElementById('sentBadge');
+const trashBadge = document.getElementById('trashBadge');
+const trashInfoBar = document.getElementById('trashInfoBar');
+const btnEmptyTrash = document.getElementById('btnEmptyTrash');
+const btnRestoreMessage = document.getElementById('btnRestoreMessage');
+const btnBannerRestoreMessage = document.getElementById('btnBannerRestoreMessage');
+const btnDeleteMessageLabel = document.getElementById('btnDeleteMessageLabel');
+const trashReaderBanner = document.getElementById('trashReaderBanner');
+const trashReaderBannerText = document.getElementById('trashReaderBannerText');
+let toastTimerId = null;
 
 // Reader Elements
 const readerPlaceholder = document.getElementById('readerPlaceholder');
@@ -418,33 +430,52 @@ function setupEventHandlers() {
   // Manual Refresh
   if (manualRefreshBtn) manualRefreshBtn.addEventListener('click', triggerManualRefresh);
 
-  // Folder Tabs (Inbox & Sent)
+  // Folder Tabs (Inbox, Sent & Trash)
+  async function switchFolder(folder) {
+    const next = folder === 'sent' ? 'sent' : (folder === 'trash' ? 'trash' : 'inbox');
+    if (currentFolder === next && !document.documentElement.classList.contains('viewing-settings')) return;
+    currentFolder = next;
+    if (tabInbox) tabInbox.classList.toggle('active', next === 'inbox');
+    if (tabSent) tabSent.classList.toggle('active', next === 'sent');
+    if (tabTrash) tabTrash.classList.toggle('active', next === 'trash');
+    activeMessageId = null;
+    activeLoadedMessage = null;
+    document.body.classList.remove('mobile-viewing-message');
+    if (readerPane) readerPane.classList.add('hidden');
+    if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+    updateWorkspaceUrl(next, null);
+    renderMessagesList(getSearchQuery());
+    if (next === 'sent') await fetchSentMessages();
+    if (next === 'trash') await fetchTrashMessages();
+  }
+
   if (tabInbox) {
-    tabInbox.addEventListener('click', () => {
-      if (currentFolder === 'inbox') return;
-      currentFolder = 'inbox';
-      tabInbox.classList.add('active');
-      if (tabSent) tabSent.classList.remove('active');
-      activeMessageId = null;
-      if (readerPane) readerPane.classList.add('hidden');
-      if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
-      updateWorkspaceUrl('inbox', null);
-      renderMessagesList(getSearchQuery());
-    });
+    tabInbox.addEventListener('click', () => switchFolder('inbox'));
   }
 
   if (tabSent) {
-    tabSent.addEventListener('click', async () => {
-      if (currentFolder === 'sent') return;
-      currentFolder = 'sent';
-      tabSent.classList.add('active');
-      if (tabInbox) tabInbox.classList.remove('active');
-      activeMessageId = null;
-      if (readerPane) readerPane.classList.add('hidden');
-      if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
-      updateWorkspaceUrl('sent', null);
-      renderMessagesList(getSearchQuery());
-      await fetchSentMessages();
+    tabSent.addEventListener('click', () => switchFolder('sent'));
+  }
+
+  if (tabTrash) {
+    tabTrash.addEventListener('click', () => switchFolder('trash'));
+  }
+
+  if (btnEmptyTrash) {
+    btnEmptyTrash.addEventListener('click', () => emptyTrash());
+  }
+
+  if (btnRestoreMessage) {
+    btnRestoreMessage.addEventListener('click', async () => {
+      if (!activeMessageId) return;
+      await restoreMessage(activeMessageId);
+    });
+  }
+
+  if (btnBannerRestoreMessage) {
+    btnBannerRestoreMessage.addEventListener('click', async () => {
+      if (!activeMessageId) return;
+      await restoreMessage(activeMessageId);
     });
   }
 
@@ -458,6 +489,7 @@ function setupEventHandlers() {
         currentFolder = 'inbox';
         if (tabInbox) tabInbox.classList.add('active');
         if (tabSent) tabSent.classList.remove('active');
+        if (tabTrash) tabTrash.classList.remove('active');
         activeMessageId = null;
         if (readerPane) readerPane.classList.add('hidden');
         if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
@@ -536,12 +568,16 @@ function setupEventHandlers() {
     });
   }
 
-  // Delete Message
+  // Delete Message (moves to Trash from Inbox/Sent, permanently deletes from Trash)
   if (btnDeleteMessage) {
     btnDeleteMessage.addEventListener('click', async () => {
       if (!activeMessageId) return;
-      if (confirm('Permanently delete this message?')) {
-        await deleteMessage(activeMessageId);
+      if (currentFolder === 'trash') {
+        if (confirm('Permanently delete this message? This cannot be undone.')) {
+          await deleteMessage(activeMessageId, true);
+        }
+      } else {
+        await deleteMessage(activeMessageId, false);
       }
     });
   }
@@ -931,7 +967,7 @@ function updateWorkspaceUrl(folder = 'inbox', messageId = null) {
       }
       return;
     }
-    const cleanFolder = folder === 'sent' ? 'sent' : 'inbox';
+    const cleanFolder = folder === 'sent' ? 'sent' : (folder === 'trash' ? 'trash' : 'inbox');
     let target = `/u/${mid}/${cleanFolder}`;
     if (messageId) {
       const safeId = String(messageId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
@@ -947,7 +983,10 @@ function renderActiveSession() {
   persistCurrentAccount(currentAccount);
   document.documentElement.classList.add('has-session');
   const openSettingsFromUrl = /\/settings\/?$/i.test(location.pathname || '');
-  updateWorkspaceUrl(openSettingsFromUrl ? 'settings' : 'inbox', null);
+  const openTrashFromUrl = /\/trash(?:\/[^/]+)?\/?$/i.test(location.pathname || '');
+  const openSentFromUrl = /\/sent(?:\/[^/]+)?\/?$/i.test(location.pathname || '');
+  const initialFolder = openTrashFromUrl ? 'trash' : (openSentFromUrl ? 'sent' : 'inbox');
+  updateWorkspaceUrl(openSettingsFromUrl ? 'settings' : initialFolder, null);
 
   const shortHandle = getShortName(currentAccount.address);
   const initial = shortHandle.charAt(0).toUpperCase();
@@ -1027,12 +1066,16 @@ function renderActiveSession() {
   if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
   setReaderViewMode('html');
 
-  currentFolder = 'inbox';
-  if (tabInbox) tabInbox.classList.add('active');
-  if (tabSent) tabSent.classList.remove('active');
+  currentFolder = /\/trash(?:\/[^/]+)?\/?$/i.test(location.pathname || '')
+    ? 'trash'
+    : (/\/sent(?:\/[^/]+)?\/?$/i.test(location.pathname || '') ? 'sent' : 'inbox');
+  if (tabInbox) tabInbox.classList.toggle('active', currentFolder === 'inbox');
+  if (tabSent) tabSent.classList.toggle('active', currentFolder === 'sent');
+  if (tabTrash) tabTrash.classList.toggle('active', currentFolder === 'trash');
 
   fetchMessages();
   fetchSentMessages();
+  fetchTrashMessages();
   updateCloudStorageWidget();
 }
 
@@ -1061,10 +1104,16 @@ function renderLoggedOutView() {
   currentAccount = null;
   messages = [];
   sentMessages = [];
+  trashMessages = [];
+  hasLoadedInboxOnce = false;
+  hasLoadedSentOnce = false;
+  hasLoadedTrashOnce = false;
   activeMessageId = null;
   activeLoadedMessage = null;
   currentFolder = 'inbox';
   isPassRevealed = false;
+  if (tabTrash) tabTrash.classList.remove('active');
+  if (trashInfoBar) trashInfoBar.classList.add('hidden');
 
   clearSavedAccount();
 
@@ -1867,8 +1916,28 @@ function renderMessageDetails(msg) {
   recipientAddress.textContent = msg.to?.map(t => t.address).join(', ') || (currentAccount ? currentAccount.address : '');
   messageDate.textContent = msg.createdAt ? new Date(msg.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
+  const isInTrash = currentFolder === 'trash';
   if (btnReplyMessage) {
-    btnReplyMessage.style.display = (msg.isSent || !msg.from?.address) ? 'none' : 'inline-flex';
+    btnReplyMessage.style.display = (isInTrash || msg.isSent || !msg.from?.address) ? 'none' : 'inline-flex';
+  }
+  if (btnRestoreMessage) {
+    btnRestoreMessage.classList.toggle('hidden', !isInTrash);
+  }
+  if (btnDeleteMessage) {
+    btnDeleteMessage.classList.toggle('is-permanent', isInTrash);
+    btnDeleteMessage.title = isInTrash ? 'Delete permanently (cannot be undone)' : 'Move to Trash (15 days)';
+  }
+  if (btnDeleteMessageLabel) {
+    btnDeleteMessageLabel.textContent = isInTrash ? 'Delete forever' : 'Delete';
+  }
+  if (trashReaderBanner) {
+    trashReaderBanner.classList.toggle('hidden', !isInTrash);
+    if (isInTrash && trashReaderBannerText) {
+      const trashMeta = trashMessages.find(m => m.id === msg.id);
+      const daysLeft = getTrashDaysLeft(trashMeta || msg);
+      const daysLabel = daysLeft <= 0 ? 'today' : (daysLeft === 1 ? 'in 1 day' : `in ${daysLeft} days`);
+      trashReaderBannerText.textContent = `This message is in Trash and will be permanently deleted ${daysLabel}.`;
+    }
   }
 
   let html = msg.html && msg.html.length > 0 ? (Array.isArray(msg.html) ? msg.html.join('') : msg.html) : '';
@@ -1965,11 +2034,7 @@ async function fetchSentMessages() {
     hasLoadedSentOnce = true;
     if (data.success && Array.isArray(data.messages)) {
       sentMessages = data.messages;
-      if (sentBadge) {
-        sentBadge.textContent = sentMessages.length;
-        if (sentMessages.length > 0) sentBadge.classList.remove('hidden');
-        else sentBadge.classList.add('hidden');
-      }
+      updateFolderBadges();
       if (currentFolder === 'sent') {
         renderMessagesList(getSearchQuery());
       }
@@ -1983,11 +2048,70 @@ async function fetchSentMessages() {
   }
 }
 
+function getTrashDaysLeft(item) {
+  if (!item) return 15;
+  const expMs = item.expiresAt
+    ? new Date(item.expiresAt).getTime()
+    : ((Number(item.trashedTs) || (item.trashedAt ? new Date(item.trashedAt).getTime() : Date.now())) + 15 * 24 * 60 * 60 * 1000);
+  const diffDays = Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000));
+  return Math.max(0, Math.min(15, diffDays));
+}
+
+function updateFolderBadges() {
+  const unreadCount = messages.filter(m => !m.seen).length;
+  if (unreadBadge) {
+    unreadBadge.textContent = messages.length;
+    unreadBadge.classList.toggle('hidden', messages.length === 0);
+    if (unreadCount > 0) {
+      unreadBadge.classList.add('has-unread');
+      unreadBadge.title = `${messages.length} messages (${unreadCount} unread)`;
+    } else {
+      unreadBadge.classList.remove('has-unread');
+      unreadBadge.title = `${messages.length} messages`;
+    }
+  }
+  if (sentBadge) {
+    sentBadge.textContent = sentMessages.length;
+    sentBadge.classList.toggle('hidden', sentMessages.length === 0);
+  }
+  if (trashBadge) {
+    trashBadge.textContent = trashMessages.length;
+    trashBadge.classList.toggle('hidden', trashMessages.length === 0);
+    trashBadge.title = `${trashMessages.length} in Trash (auto-deletes after 15 days)`;
+  }
+}
+
+async function fetchTrashMessages() {
+  if (!currentAccount) return;
+  try {
+    const res = await fetch('/api/trash', {
+      credentials: 'same-origin',
+      headers: authHeaders()
+    });
+    const data = await res.json();
+    hasLoadedTrashOnce = true;
+    if (data.success && Array.isArray(data.messages)) {
+      trashMessages = data.messages;
+      updateFolderBadges();
+      if (currentFolder === 'trash') {
+        renderMessagesList(getSearchQuery());
+      }
+    }
+  } catch (e) {
+    hasLoadedTrashOnce = true;
+    console.warn('Fetch trash error:', e);
+    if (currentFolder === 'trash' && (!trashMessages || trashMessages.length === 0)) {
+      renderMessagesList(getSearchQuery());
+    }
+  }
+}
+
 function renderMessagesList(filterText = '') {
   const _savedScrollTop = messagesContainer ? messagesContainer.scrollTop : 0;
   if (!currentAccount) return;
 
-  const currentList = currentFolder === 'sent' ? sentMessages : messages;
+  const isTrash = currentFolder === 'trash';
+  const currentList = isTrash ? trashMessages : (currentFolder === 'sent' ? sentMessages : messages);
 
   const filtered = currentList.filter(m => {
     if (!filterText) return true;
@@ -1998,58 +2122,50 @@ function renderMessagesList(filterText = '') {
     return sender.includes(q) || recips.includes(q) || sub.includes(q);
   });
 
-  const unreadCount = messages.filter(m => !m.seen).length;
-  if (unreadBadge) {
-    unreadBadge.textContent = messages.length;
-    if (messages.length > 0) {
-      unreadBadge.classList.remove('hidden');
-    } else {
-      unreadBadge.classList.add('hidden');
-    }
-    if (unreadCount > 0) {
-      unreadBadge.classList.add('has-unread');
-      unreadBadge.title = `${messages.length} messages (${unreadCount} unread)`;
-    } else {
-      unreadBadge.classList.remove('has-unread');
-      unreadBadge.title = `${messages.length} messages`;
-    }
-  }
+  updateFolderBadges();
 
-  if (sentBadge) {
-    sentBadge.textContent = sentMessages.length;
-    if (sentMessages.length > 0) {
-      sentBadge.classList.remove('hidden');
-    } else {
-      sentBadge.classList.add('hidden');
-    }
+  if (trashInfoBar) {
+    trashInfoBar.classList.toggle('hidden', !isTrash);
+  }
+  if (btnEmptyTrash) {
+    btnEmptyTrash.disabled = trashMessages.length === 0;
   }
 
   const mfFolderTitle = document.getElementById('mfFolderTitle');
   const mfFolderCount = document.getElementById('mfFolderCount');
-  if (mfFolderTitle) mfFolderTitle.textContent = currentFolder === 'sent' ? 'Sent' : 'Inbox';
+  if (mfFolderTitle) mfFolderTitle.textContent = isTrash ? 'Trash' : (currentFolder === 'sent' ? 'Sent' : 'Inbox');
   if (mfFolderCount) mfFolderCount.textContent = filtered.length;
 
   if (filtered.length === 0) {
     const isSent = currentFolder === 'sent';
-    const isStillLoading = isSent ? !hasLoadedSentOnce : !hasLoadedInboxOnce;
+    const isStillLoading = isTrash ? !hasLoadedTrashOnce : (isSent ? !hasLoadedSentOnce : !hasLoadedInboxOnce);
     if (currentList.length === 0 && isStillLoading) {
       messagesContainer.innerHTML = `
         <div class="empty-state-list">
-          <h4>${isSent ? 'Loading sent mail…' : 'Loading inbox…'}</h4>
+          <h4>${isTrash ? 'Loading trash…' : (isSent ? 'Loading sent mail…' : 'Loading inbox…')}</h4>
           <p>Syncing your latest messages.</p>
         </div>
       `;
       return;
     }
+    const emptyIcon = isTrash
+      ? '<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path>'
+      : (isSent
+          ? '<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>'
+          : '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>');
+    const emptyTitle = currentList.length === 0
+      ? (isTrash ? 'Trash is empty' : (isSent ? 'No sent emails yet' : 'No messages yet'))
+      : 'No matching emails';
+    const emptyDesc = currentList.length === 0
+      ? (isTrash ? 'Deleted emails stay here for 15 days before permanent removal.' : (isSent ? 'Emails you compose and send will be kept here.' : 'Emails sent to your address will appear here instantly.'))
+      : 'Try adjusting your search.';
     messagesContainer.innerHTML = `
       <div class="empty-state-list">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-          ${isSent 
-            ? '<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>'
-            : '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>'}
+          ${emptyIcon}
         </svg>
-        <h4>${currentList.length === 0 ? (isSent ? 'No sent emails yet' : 'No messages yet') : 'No matching emails'}</h4>
-        <p>${currentList.length === 0 ? (isSent ? 'Emails you compose and send will be kept here.' : 'Emails sent to your address will appear here instantly.') : 'Try adjusting your search.'}</p>
+        <h4>${emptyTitle}</h4>
+        <p>${emptyDesc}</p>
       </div>
     `;
     return;
@@ -2058,30 +2174,42 @@ function renderMessagesList(filterText = '') {
   messagesContainer.innerHTML = '';
   filtered.forEach(msg => {
     const card = document.createElement('div');
-    const isSent = currentFolder === 'sent';
-    card.className = 'msg-item-card' + (msg.id === activeMessageId ? ' active' : '') + (!msg.seen && !isSent ? ' unread' : '');
+    const isSentCard = isTrash ? (msg.originalFolder === 'sent' || !!msg.isSent) : (currentFolder === 'sent');
+    card.className = 'msg-item-card' + (msg.id === activeMessageId ? ' active' : '') + (!msg.seen && !isSentCard && !isTrash ? ' unread' : '');
     card.dataset.msgId = msg.id;
 
-    const contactName = isSent 
+    const contactName = isSentCard
       ? 'To: ' + (msg.to?.map(t => t.address).join(', ') || 'Recipient')
       : (msg.from?.name || msg.from?.address || 'Unknown');
-    const avatarSeed = isSent ? (msg.to?.[0]?.address || 'sent') : (msg.from?.address || contactName);
-    const avColor = getAvatarColor(avatarSeed);
-    const initial = isSent ? '↗' : ((contactName.replace(/[^a-zA-Z0-9]/g, '').charAt(0) || '?').toUpperCase());
-    const timeStr = formatHumanTime(msg.createdAt);
+    const initial = isSentCard ? '↗' : ((contactName.replace(/[^a-zA-Z0-9]/g, '').charAt(0) || '?').toUpperCase());
+    const timeStr = formatHumanTime(isTrash ? (msg.trashedAt || msg.createdAt) : msg.createdAt);
+
+    let trashTagsHtml = '';
+    if (isTrash) {
+      const originLabel = isSentCard ? 'Sent' : 'Inbox';
+      const dLeft = getTrashDaysLeft(msg);
+      const expText = dLeft <= 0 ? 'Expires today' : (dLeft === 1 ? '1d left' : `${dLeft}d left`);
+      trashTagsHtml = `
+        <div class="trash-meta-row">
+          <span class="trash-pill">${originLabel}</span>
+          <span class="trash-expiry-pill${dLeft <= 3 ? ' is-urgent' : ''}">${expText}</span>
+        </div>
+      `;
+    }
 
     card.innerHTML = `
-      <div class="msg-avatar-pill${isSent ? ' sent-avatar' : ''}">${initial}</div>
+      <div class="msg-avatar-pill${isSentCard ? ' sent-avatar' : ''}">${initial}</div>
       <div class="msg-item-details">
         <div class="msg-row-top">
           <span class="msg-from-name" title="${escapeHtml(contactName)}">${escapeHtml(contactName)}</span>
           <div class="msg-time-wrap">
             <span class="msg-time-label">${timeStr}</span>
-            ${!msg.seen && !isSent ? '<span class="unread-glow-dot" title="Unread"></span>' : ''}
+            ${!msg.seen && !isSentCard && !isTrash ? '<span class="unread-glow-dot" title="Unread"></span>' : ''}
           </div>
         </div>
         <div class="msg-subject-line">${escapeHtml(msg.subject || '(No Subject)')}</div>
         <div class="msg-snippet-text">${escapeHtml(msg.intro || '')}</div>
+        ${trashTagsHtml}
       </div>
     `;
 
@@ -2096,12 +2224,14 @@ async function loadMessage(id) {
   activeMessageId = id;
   updateWorkspaceUrl(currentFolder, id);
 
-  // 1. Instantly mark as read locally so the dot disappears immediately and persist
-  const targetMsg = messages.find(m => m.id === id);
-  if (targetMsg && !targetMsg.seen) {
-    targetMsg.seen = true;
-    saveCachedMessages(currentAccount.address, messages);
-    if (typeof updateUnreadCountBadge === 'function') updateUnreadCountBadge();
+  // 1. Instantly mark as read locally so the dot disappears immediately and persist (skip in Trash)
+  if (currentFolder !== 'trash') {
+    const targetMsg = messages.find(m => m.id === id);
+    if (targetMsg && !targetMsg.seen) {
+      targetMsg.seen = true;
+      saveCachedMessages(currentAccount.address, messages);
+      if (typeof updateUnreadCountBadge === 'function') updateUnreadCountBadge();
+    }
   }
 
   // Update card classes in-place without rebuilding DOM or jittering scroll
@@ -2119,12 +2249,14 @@ async function loadMessage(id) {
     });
   }
 
-  // 2. Asynchronously notify backend to mark as seen on server
-  fetch(`/api/messages/${id}`, {
-    method: 'PATCH',
-    credentials: 'same-origin',
-    headers: authHeaders({ 'Content-Type': 'application/json' })
-  }).catch(() => {});
+  // 2. Asynchronously notify backend to mark as seen on server (skip in Trash)
+  if (currentFolder !== 'trash') {
+    fetch(`/api/messages/${id}`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' })
+    }).catch(() => {});
+  }
 
   document.body.classList.add('mobile-viewing-message');
   readerPlaceholder.classList.add('hidden');
@@ -2175,34 +2307,147 @@ async function loadMessage(id) {
   }
 }
 
-async function deleteMessage(id) {
-  if (!currentAccount) return;
+async function deleteMessage(id, permanent = false) {
+  if (!currentAccount || !id) return;
   try {
-    const res = await fetch(`/api/messages/${id}`, {
+    const endpoint = permanent ? `/api/trash/${encodeURIComponent(id)}` : `/api/messages/${encodeURIComponent(id)}`;
+    const res = await fetch(endpoint, {
       method: 'DELETE',
       credentials: 'same-origin',
       headers: authHeaders()
     });
     const data = await res.json();
-    if (data.success) {
-      showToast('Message deleted');
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Could not delete message.');
+    }
+
+    if (permanent) {
+      trashMessages = trashMessages.filter(m => m.id !== id);
       messages = messages.filter(m => m.id !== id);
       sentMessages = sentMessages.filter(m => m.id !== id);
-      saveCachedMessages(currentAccount.address, messages);
-      updateCloudStorageWidget();
       try {
         localStorage.removeItem(getCacheKeyBody(currentAccount.address, id));
-      } catch(e) {}
+      } catch (e) {}
+      showToast('Deleted permanently');
+    } else {
+      messages = messages.filter(m => m.id !== id);
+      sentMessages = sentMessages.filter(m => m.id !== id);
+      if (data.item && data.item.id) {
+        trashMessages = [data.item, ...trashMessages.filter(m => m.id !== id)];
+      }
+      showToast('Moved to Trash (15 days)', {
+        actionLabel: 'Undo',
+        duration: 5500,
+        onAction: () => restoreMessage(id)
+      });
+    }
+
+    saveCachedMessages(currentAccount.address, messages);
+    updateFolderBadges();
+    updateCloudStorageWidget();
+
+    activeMessageId = null;
+    activeLoadedMessage = null;
+    updateWorkspaceUrl(currentFolder, null);
+    renderMessagesList(getSearchQuery());
+    document.body.classList.remove('mobile-viewing-message');
+    if (readerPane) readerPane.classList.add('hidden');
+    if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+  } catch(err) {
+    showToast('Failed to delete: ' + (err.message || 'Unknown error'));
+  }
+}
+
+async function restoreMessage(id) {
+  if (!currentAccount || !id) return;
+  try {
+    const res = await fetch(`/api/messages/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders()
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Could not restore message.');
+    }
+
+    trashMessages = trashMessages.filter(m => m.id !== id);
+    const restored = data.message;
+    const targetFolder = data.restoredTo === 'sent' ? 'sent' : 'inbox';
+    if (restored && restored.id) {
+      if (targetFolder === 'sent') {
+        sentMessages = [restored, ...sentMessages.filter(m => m.id !== id)]
+          .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      } else {
+        messages = [restored, ...messages.filter(m => m.id !== id)]
+          .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        saveCachedMessages(currentAccount.address, messages);
+      }
+    }
+
+    updateFolderBadges();
+    updateCloudStorageWidget();
+
+    if (currentFolder === 'trash' && activeMessageId === id) {
       activeMessageId = null;
       activeLoadedMessage = null;
-      updateWorkspaceUrl(currentFolder, null);
-      renderMessagesList(getSearchQuery());
+      updateWorkspaceUrl('trash', null);
       document.body.classList.remove('mobile-viewing-message');
-      readerPane.classList.add('hidden');
-      readerPlaceholder.classList.remove('hidden');
+      if (readerPane) readerPane.classList.add('hidden');
+      if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
     }
-  } catch(err) {
-    alert('Failed to delete: ' + err.message);
+
+    renderMessagesList(getSearchQuery());
+    showToast(`Restored to ${targetFolder === 'sent' ? 'Sent' : 'Inbox'}`);
+  } catch (err) {
+    showToast('Failed to restore: ' + (err.message || 'Unknown error'));
+  }
+}
+
+async function emptyTrash() {
+  if (!currentAccount || trashMessages.length === 0) return;
+  const count = trashMessages.length;
+  if (!confirm(`Permanently delete all ${count} message${count === 1 ? '' : 's'} in Trash? This cannot be undone.`)) {
+    return;
+  }
+  if (btnEmptyTrash) {
+    btnEmptyTrash.disabled = true;
+    btnEmptyTrash.textContent = 'Emptying...';
+  }
+  try {
+    const res = await fetch('/api/trash/empty', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders()
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Could not empty Trash.');
+    }
+    const oldIds = trashMessages.map(m => m.id);
+    oldIds.forEach(oldId => {
+      try { localStorage.removeItem(getCacheKeyBody(currentAccount.address, oldId)); } catch (e) {}
+    });
+    trashMessages = [];
+    updateFolderBadges();
+    updateCloudStorageWidget();
+    if (currentFolder === 'trash') {
+      activeMessageId = null;
+      activeLoadedMessage = null;
+      updateWorkspaceUrl('trash', null);
+      document.body.classList.remove('mobile-viewing-message');
+      if (readerPane) readerPane.classList.add('hidden');
+      if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+      renderMessagesList(getSearchQuery());
+    }
+    showToast('Trash emptied');
+  } catch (err) {
+    showToast('Failed to empty Trash: ' + (err.message || 'Unknown error'));
+  } finally {
+    if (btnEmptyTrash) {
+      btnEmptyTrash.textContent = 'Empty trash';
+      btnEmptyTrash.disabled = trashMessages.length === 0;
+    }
   }
 }
 
@@ -2214,7 +2459,9 @@ function triggerManualRefresh() {
     manualRefreshIcon.style.animation = 'cleanRefreshSpin 0.75s linear infinite';
   }
   const startTime = Date.now();
-  const p = currentFolder === 'sent' ? fetchSentMessages() : fetchMessages();
+  const p = currentFolder === 'trash'
+    ? fetchTrashMessages()
+    : (currentFolder === 'sent' ? fetchSentMessages() : fetchMessages());
   p.finally(() => {
     const elapsed = Date.now() - startTime;
     const remaining = Math.max(0, 750 - elapsed);
@@ -2417,10 +2664,39 @@ function prepareEmailHtml(rawHtml) {
   return prepareEmailHtmlWithMeta(rawHtml, false).html;
 }
 
-function showToast(msg) {
-  toastEl.innerText = msg;
+function showToast(msg, options = {}) {
+  if (!toastEl) return;
+  if (toastTimerId) {
+    clearTimeout(toastTimerId);
+    toastTimerId = null;
+  }
+  toastEl.textContent = '';
+  const textSpan = document.createElement('span');
+  textSpan.textContent = msg;
+  toastEl.appendChild(textSpan);
+
+  if (options && options.actionLabel && typeof options.onAction === 'function') {
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'toast-action-btn';
+    actionBtn.textContent = options.actionLabel;
+    actionBtn.addEventListener('click', () => {
+      if (toastTimerId) {
+        clearTimeout(toastTimerId);
+        toastTimerId = null;
+      }
+      toastEl.classList.remove('show');
+      options.onAction();
+    });
+    toastEl.appendChild(actionBtn);
+  }
+
   toastEl.classList.add('show');
-  setTimeout(() => toastEl.classList.remove('show'), 2600);
+  const duration = Number(options && options.duration) || (options && options.actionLabel ? 5000 : 2600);
+  toastTimerId = setTimeout(() => {
+    toastEl.classList.remove('show');
+    toastTimerId = null;
+  }, duration);
 }
 
 
@@ -3512,14 +3788,18 @@ if (btnRemoveAvatar) {
   const closeBtn = document.getElementById('mobileDrawerCloseBtn');
   const dInbox = document.getElementById('mobileDrawerInbox');
   const dSent = document.getElementById('mobileDrawerSent');
+  const dTrash = document.getElementById('mobileDrawerTrash');
   const dSettings = document.getElementById('mobileDrawerSettings');
   const dInboxCount = document.getElementById('mobileDrawerInboxCount');
   const dSentCount = document.getElementById('mobileDrawerSentCount');
+  const dTrashCount = document.getElementById('mobileDrawerTrashCount');
 
   const tabInboxEl = document.getElementById('tabInbox');
   const tabSentEl = document.getElementById('tabSent');
+  const tabTrashEl = document.getElementById('tabTrash');
   const unreadBadgeEl = document.getElementById('unreadBadge');
   const sentBadgeEl = document.getElementById('sentBadge');
+  const trashBadgeEl = document.getElementById('trashBadge');
   const settingsBtnEl = document.getElementById('dropdownSettingsBtn');
   const refreshBtnEl = document.getElementById('manualRefreshBtn');
 
@@ -3530,6 +3810,9 @@ if (btnRemoveAvatar) {
     if (dSent && tabSentEl) {
       dSent.classList.toggle('active', tabSentEl.classList.contains('active'));
     }
+    if (dTrash && tabTrashEl) {
+      dTrash.classList.toggle('active', tabTrashEl.classList.contains('active'));
+    }
     if (dInboxCount && unreadBadgeEl) {
       dInboxCount.textContent = unreadBadgeEl.textContent || '0';
       dInboxCount.classList.toggle('hidden', unreadBadgeEl.classList.contains('hidden'));
@@ -3537,6 +3820,10 @@ if (btnRemoveAvatar) {
     if (dSentCount && sentBadgeEl) {
       dSentCount.textContent = sentBadgeEl.textContent || '0';
       dSentCount.classList.toggle('hidden', sentBadgeEl.classList.contains('hidden'));
+    }
+    if (dTrashCount && trashBadgeEl) {
+      dTrashCount.textContent = trashBadgeEl.textContent || '0';
+      dTrashCount.classList.toggle('hidden', trashBadgeEl.classList.contains('hidden'));
     }
   }
 
@@ -3601,6 +3888,18 @@ if (btnRemoveAvatar) {
     });
   }
 
+  if (dTrash) {
+    dTrash.addEventListener('click', () => {
+      closeDrawer();
+      if (document.documentElement.classList.contains('viewing-settings')) {
+        const backBtn = document.getElementById('settingsBackBtn');
+        if (backBtn) backBtn.click();
+      }
+      if (tabTrashEl) tabTrashEl.click();
+      syncDrawerState();
+    });
+  }
+
   if (dSettings) {
     dSettings.addEventListener('click', () => {
       closeDrawer();
@@ -3610,7 +3909,7 @@ if (btnRemoveAvatar) {
 
   // Keep drawer badges and active folder synced automatically with desktop tabs
   const observer = new MutationObserver(syncDrawerState);
-  [tabInboxEl, tabSentEl, unreadBadgeEl, sentBadgeEl].forEach((el) => {
+  [tabInboxEl, tabSentEl, tabTrashEl, unreadBadgeEl, sentBadgeEl, trashBadgeEl].forEach((el) => {
     if (el) observer.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
   });
   syncDrawerState();
