@@ -124,7 +124,37 @@ const senderEmail = document.getElementById('senderEmail');
 const recipientAddress = document.getElementById('recipientAddress');
 const messageDate = document.getElementById('messageDate');
 
-const emailFrame = document.getElementById('emailFrame');
+let emailFrame = document.getElementById('emailFrame');
+let lastEmailFrameSrcdoc = null;
+function clearEmailFrame() {
+  lastEmailFrameSrcdoc = null;
+  const current = document.getElementById('emailFrame');
+  if (current) {
+    current.removeAttribute('src');
+    current.srcdoc = '';
+    emailFrame = current;
+  }
+}
+function setEmailFrameHtml(processedHtml) {
+  const current = document.getElementById('emailFrame');
+  if (!current) return;
+  const nextHtml = typeof processedHtml === 'string' ? processedHtml : '';
+  if (lastEmailFrameSrcdoc === nextHtml && current.srcdoc === nextHtml && current.isConnected) {
+    emailFrame = current;
+    return;
+  }
+  const fresh = document.createElement('iframe');
+  fresh.id = 'emailFrame';
+  fresh.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+  fresh.setAttribute('referrerpolicy', 'no-referrer');
+  fresh.setAttribute('title', 'Email content');
+  fresh.style.colorScheme = 'light';
+  current.replaceWith(fresh);
+  emailFrame = fresh;
+  void fresh.offsetHeight;
+  fresh.srcdoc = nextHtml;
+  lastEmailFrameSrcdoc = nextHtml;
+}
 const panePreview = document.getElementById('panePreview');
 const paneText = document.getElementById('paneText');
 const btnViewHtml = document.getElementById('btnViewHtml');
@@ -678,6 +708,7 @@ function setupEventHandlers() {
     activeMessageId = null;
     activeLoadedMessage = null;
     document.body.classList.remove('mobile-viewing-message');
+    clearEmailFrame();
     if (readerPane) readerPane.classList.add('hidden');
     if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
     updateWorkspaceUrl(next, null);
@@ -734,6 +765,7 @@ function setupEventHandlers() {
         if (tabDrafts) tabDrafts.classList.remove('active');
         if (tabTrash) tabTrash.classList.remove('active');
         activeMessageId = null;
+        clearEmailFrame();
         if (readerPane) readerPane.classList.add('hidden');
         if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
         updateWorkspaceUrl('inbox', null);
@@ -1655,6 +1687,7 @@ function renderActiveSession() {
 
   activeMessageId = null;
   activeLoadedMessage = null;
+  clearEmailFrame();
   if (readerPane) readerPane.classList.add('hidden');
   if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
   setReaderViewMode('html');
@@ -1742,9 +1775,9 @@ function renderLoggedOutView() {
     sentBadge.textContent = '0';
     sentBadge.classList.add('hidden');
   }
+  clearEmailFrame();
   if (readerPane) readerPane.classList.add('hidden');
   if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
-  if (emailFrame) { emailFrame.removeAttribute('src'); emailFrame.srcdoc = ''; }
   if (dropdownPasswordText) {
     dropdownPasswordText.textContent = '••••••••••••';
     dropdownPasswordText.classList.add('pwd-masked');
@@ -2605,7 +2638,11 @@ function renderMessageDetails(msg) {
   const remoteBanner = document.getElementById('remoteImagesBanner');
   const loadRemoteBtn = document.getElementById('btnLoadRemoteImages');
   const allowRemote = Boolean(msg._allowRemoteImages);
-  const { html: processedHtml, blockedRemoteCount } = prepareEmailHtmlWithMeta(html, allowRemote);
+  let { html: processedHtml, blockedRemoteCount, hasVisibleContent } = prepareEmailHtmlWithMeta(html, allowRemote);
+  if (!hasVisibleContent && msg.text) {
+    const fallbackHtml = `<pre style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: pre-wrap; padding: 24px; color: #1e293b; word-break: break-word; line-height: 1.65;">${linkify(escapeHtml(msg.text))}</pre>`;
+    ({ html: processedHtml } = prepareEmailHtmlWithMeta(fallbackHtml, allowRemote));
+  }
   if (remoteBanner) {
     remoteBanner.classList.toggle('hidden', allowRemote || blockedRemoteCount === 0);
   }
@@ -2615,8 +2652,7 @@ function renderMessageDetails(msg) {
       renderMessageDetails(msg);
     };
   }
-  emailFrame.removeAttribute('src');
-  emailFrame.srcdoc = processedHtml;
+  setEmailFrameHtml(processedHtml);
 
   textPreviewBody.innerHTML = linkify(escapeHtml(msg.text || '(No plain text body)'));
   sourcePreviewBody.textContent = JSON.stringify(msg, null, 2);
@@ -3120,7 +3156,7 @@ async function loadMessage(id) {
     senderAvatar.textContent = '…';
     recipientAddress.textContent = currentAccount.address;
     messageDate.textContent = '...';
-    if (emailFrame) { emailFrame.removeAttribute('src'); emailFrame.srcdoc = ''; }
+    clearEmailFrame();
     if (textPreviewBody) textPreviewBody.textContent = 'Loading message content...';
     if (sourcePreviewBody) sourcePreviewBody.textContent = '';
   }
@@ -3145,11 +3181,8 @@ async function loadMessage(id) {
       readerSubject.textContent = 'Error loading message';
       const errMsg = escapeHtml(err.message || 'Unable to load message content.');
       if (textPreviewBody) textPreviewBody.textContent = err.message || 'Unable to load message content.';
-      if (emailFrame) {
-        const errHtml = `<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:40px;color:#475569;text-align:center;"><h3 style="color:#0f172a;margin:0 0 8px;">Message unavailable</h3><p style="margin:0;font-size:14px;">${errMsg}</p></body></html>`;
-        emailFrame.removeAttribute('src');
-        emailFrame.srcdoc = errHtml;
-      }
+      const errHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"></head><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:40px;color:#475569;text-align:center;background:#ffffff;color-scheme:light;"><h3 style="color:#0f172a;margin:0 0 8px;">Message unavailable</h3><p style="margin:0;font-size:14px;">${errMsg}</p></body></html>`;
+      setEmailFrameHtml(errHtml);
     }
   }
 }
@@ -3198,6 +3231,7 @@ async function deleteMessage(id, permanent = false) {
     updateWorkspaceUrl(currentFolder, null);
     renderMessagesList(getSearchQuery());
     document.body.classList.remove('mobile-viewing-message');
+    clearEmailFrame();
     if (readerPane) readerPane.classList.add('hidden');
     if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
   } catch(err) {
@@ -3464,7 +3498,7 @@ function sanitizeEmailHtml(rawHtml, allowRemoteImages = false) {
 }
 
 function prepareEmailHtmlWithMeta(rawHtml, allowRemoteImages = false) {
-  if (!rawHtml) return { html: '', blockedRemoteCount: 0 };
+  if (!rawHtml) return { html: '', blockedRemoteCount: 0, hasVisibleContent: false };
 
   let processed = rawHtml;
   if (/(?:=09|=3D|=\r?\n|=E2=80=8B)/i.test(processed)) {
@@ -3472,10 +3506,23 @@ function prepareEmailHtmlWithMeta(rawHtml, allowRemoteImages = false) {
   }
 
   const { safeBody, headStyles, blockedRemoteCount } = sanitizeEmailHtml(processed, allowRemoteImages);
+  const plainVisible = safeBody
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;|&#160;|&zwnj;|&#8204;|&#8202;|&#8203;/gi, '')
+    .replace(/[\s\u00a0\u200a\u200b\u200c\ufeff]+/g, '');
+  const hasVisibleContent = plainVisible.length > 0 || /<img\b/i.test(safeBody);
 
   const baseTag = '<base target="_blank">';
   const defaultStyles = `
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
     <style>
+      :root, html {
+        color-scheme: light;
+        background-color: #ffffff;
+      }
       body {
         margin: 0;
         padding: 24px;
@@ -3483,6 +3530,7 @@ function prepareEmailHtmlWithMeta(rawHtml, allowRemoteImages = false) {
         line-height: 1.6;
         color: #1e293b;
         background-color: #ffffff;
+        color-scheme: light;
         box-sizing: border-box;
         word-break: break-word;
       }
@@ -3505,7 +3553,8 @@ function prepareEmailHtmlWithMeta(rawHtml, allowRemoteImages = false) {
 
   return {
     html: `<!DOCTYPE html><html><head><meta charset="utf-8">${baseTag}${defaultStyles}</head><body>${safeBody}</body></html>`,
-    blockedRemoteCount
+    blockedRemoteCount,
+    hasVisibleContent
   };
 }
 
@@ -3886,6 +3935,7 @@ if (btnMobileBackToList) {
     const allCards = messagesContainer ? messagesContainer.querySelectorAll('.msg-item-card') : [];
     allCards.forEach(c => c.classList.remove('active'));
     if (readerPlaceholder) readerPlaceholder.classList.remove('hidden');
+    clearEmailFrame();
     if (readerPane) readerPane.classList.add('hidden');
   });
 }

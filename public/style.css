@@ -11077,3 +11077,33 @@ html[data-theme="dark"] .compose-rich-editor a {
     min-height: 170px;
   }
 }
+
+/* v5.60: Fix dark-mode iframe color-scheme mismatch & flex banner height */
+.email-sheet-wrap {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  background: var(--mf-surface, #ffffff) !important;
+}
+
+.email-sheet-wrap .remote-images-banner,
+.email-sheet-wrap .trash-reader-banner {
+  flex-shrink: 0 !important;
+}
+
+#emailFrame,
+html[data-theme="dark"] #emailFrame {
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 0 !important;
+  width: 100% !important;
+  color-scheme: light !important;
+  background: #ffffff !important;
+  border: none !important;
+}
+
+.recipient-line.hidden {
+  display: none !important;
+}
