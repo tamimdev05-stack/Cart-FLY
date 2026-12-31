@@ -45,6 +45,14 @@ async function forwardToBackend(req, res) {
     if (req.headers['authorization']) {
       headers['Authorization'] = req.headers['authorization'];
     }
+    // Forward session cookie (mapping local HTTP dev cookie to __Host-coveset_vault for upstream HTTPS Worker)
+    if (req.headers['cookie']) {
+      headers['Cookie'] = req.headers['cookie'].replace(/\bcoveset_vault_dev=/g, '__Host-coveset_vault=');
+    }
+    // Map localhost Origin so upstream CSRF checks pass during local dev without weakening live Origin enforcement
+    if (req.headers['origin'] && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers['origin'])) {
+      headers['Origin'] = CLOUDFLARE_BACKEND;
+    }
 
     const options = {
       method: req.method,
@@ -62,6 +70,18 @@ async function forwardToBackend(req, res) {
     }
 
     const response = await fetch(targetUrl, options);
+    // Forward Set-Cookie back to localhost (rewriting __Host- + Secure so plain HTTP localhost stores the dev cookie)
+    const setCookies = typeof response.headers.getSetCookie === 'function'
+      ? response.headers.getSetCookie()
+      : (response.headers.get('set-cookie') ? [response.headers.get('set-cookie')] : []);
+    if (setCookies.length > 0) {
+      const localCookies = setCookies.map(c =>
+        c
+          .replace(/^__Host-coveset_vault=/, 'coveset_vault_dev=')
+          .replace(/;\s*Secure\b/gi, '')
+      );
+      res.setHeader('Set-Cookie', localCookies);
+    }
     const data = await response.json().catch(() => ({}));
     return res.status(response.status).json(data);
   } catch (error) {
