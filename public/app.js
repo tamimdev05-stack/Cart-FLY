@@ -312,7 +312,8 @@ const readerAttachmentsBar = document.getElementById('readerAttachmentsBar');
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB strict total per email
 const MAX_ATTACHMENTS_COUNT = 10;
 const BLOCKED_ATT_EXTS = new Set([
-  'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'hta', 'jar', 'dll', 'sys', 'sh', 'php'
+  'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'hta', 'jar', 'dll', 'sys', 'sh', 'php',
+  'html', 'htm', 'xhtml', 'shtml', 'mhtml', 'svg', 'svgz', 'xml', 'lnk'
 ]);
 let composeAttachments = [];
 

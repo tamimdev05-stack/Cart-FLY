@@ -88,7 +88,7 @@ async function forwardToBackend(req, res) {
       return res.status(response.status).json(data);
     }
     res.status(response.status);
-    ['content-type', 'content-disposition', 'x-content-type-options', 'cache-control'].forEach((h) => {
+    ['content-type', 'content-disposition', 'content-security-policy', 'x-content-type-options', 'x-frame-options', 'cross-origin-resource-policy', 'cache-control'].forEach((h) => {
       const v = response.headers.get(h);
       if (v) res.setHeader(h, v);
     });

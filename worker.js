@@ -484,10 +484,14 @@ async function verifyPaddleWebhookSignature(rawBody, sigHeader, secret) {
   return { ok: false, reason: 'signature_mismatch' };
 }
 const BLOCKED_ATTACHMENT_EXTENSIONS = new Set([
-  'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'hta', 'jar', 'dll', 'sys', 'sh', 'php'
+  'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'hta', 'jar', 'dll', 'sys', 'sh', 'php',
+  'html', 'htm', 'xhtml', 'shtml', 'mhtml', 'svg', 'svgz', 'xml', 'lnk'
 ]);
 const UNSAFE_DOWNLOAD_MIMES = new Set([
   'text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/javascript', 'application/javascript', 'application/xml', 'text/xml'
+]);
+const UNSAFE_DOWNLOAD_EXTS = new Set([
+  'html', 'htm', 'xhtml', 'shtml', 'mhtml', 'svg', 'svgz', 'xml', 'js', 'mjs', 'cjs', 'lnk'
 ]);
 
 function sanitizeAttachmentFilename(rawName) {
@@ -513,7 +517,9 @@ function isBlockedAttachmentExt(filename) {
   return ext ? BLOCKED_ATTACHMENT_EXTENSIONS.has(ext) : false;
 }
 
-function getSafeDownloadMime(rawMime) {
+function getSafeDownloadMime(rawMime, filename = '') {
+  const ext = getAttachmentExtension(filename);
+  if (ext && UNSAFE_DOWNLOAD_EXTS.has(ext)) return 'application/octet-stream';
   const clean = String(rawMime || 'application/octet-stream').split(';')[0].trim().toLowerCase();
   if (!clean || UNSAFE_DOWNLOAD_MIMES.has(clean)) return 'application/octet-stream';
   return clean;
@@ -1997,37 +2003,74 @@ export default {
         }
 
         if (userEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail) && isAllowedAddress(userEmail)) {
-          const periodEnd = data?.current_billing_period?.ends_at || null;
-          let status = null;
-          let plan = null;
-          if (eventType === 'subscription.created' || eventType === 'subscription.activated' || eventType === 'subscription.updated' || eventType === 'subscription.resumed') {
-            status = String(data.status || 'active').toLowerCase();
-            plan = (PADDLE_ACTIVE_STATUSES.has(status) && (!priceId || PADDLE_PRO_PRICE_IDS.has(priceId))) ? 'pro' : 'free';
-          } else if (eventType === 'subscription.paused') {
-            status = 'paused';
-            plan = 'free';
-          } else if (eventType === 'subscription.canceled') {
-            status = 'canceled';
-            plan = 'free';
-          } else if (eventType === 'transaction.completed') {
-            if (!priceId || PADDLE_PRO_PRICE_IDS.has(priceId)) {
-              status = 'active';
-              plan = 'pro';
+          // Verify target mailbox actually exists in KV and is not disabled
+          let accountExists = false;
+          try {
+            const rawAcc = await env.MAIL_KV.get(`acc:${userEmail}`);
+            if (rawAcc) {
+              const parsedAcc = JSON.parse(rawAcc);
+              accountExists = Boolean(parsedAcc && !parsedAcc.disabled);
             }
-          }
-          if (status && plan) {
-            await env.MAIL_DB.prepare(`
-              INSERT INTO subscriptions (user_email, paddle_customer_id, paddle_subscription_id, price_id, plan, status, current_period_end, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-              ON CONFLICT(user_email) DO UPDATE SET
-                paddle_customer_id = COALESCE(excluded.paddle_customer_id, subscriptions.paddle_customer_id),
-                paddle_subscription_id = COALESCE(NULLIF(excluded.paddle_subscription_id, ''), subscriptions.paddle_subscription_id),
-                price_id = COALESCE(excluded.price_id, subscriptions.price_id),
-                plan = excluded.plan,
-                status = excluded.status,
-                current_period_end = COALESCE(excluded.current_period_end, subscriptions.current_period_end),
-                updated_at = excluded.updated_at
-            `).bind(userEmail, custId, subId || null, priceId, plan, status, periodEnd, Date.now()).run();
+          } catch (e) {}
+
+          if (accountExists) {
+            const periodEnd = data?.current_billing_period?.ends_at || null;
+            const hasValidProPrice = Boolean(priceId && PADDLE_PRO_PRICE_IDS.has(priceId));
+            let status = null;
+            let plan = null;
+            if (eventType === 'subscription.created' || eventType === 'subscription.activated' || eventType === 'subscription.updated' || eventType === 'subscription.resumed') {
+              status = String(data.status || '').toLowerCase();
+              if (status) {
+                plan = (PADDLE_ACTIVE_STATUSES.has(status) && hasValidProPrice) ? 'pro' : 'free';
+              }
+            } else if (eventType === 'subscription.paused') {
+              status = 'paused';
+              plan = 'free';
+            } else if (eventType === 'subscription.canceled') {
+              status = 'canceled';
+              plan = 'free';
+            } else if (eventType === 'transaction.completed') {
+              const txStatus = String(data.status || '').toLowerCase();
+              if ((txStatus === 'completed' || txStatus === 'paid') && hasValidProPrice && subId) {
+                status = 'active';
+                plan = 'pro';
+              }
+            }
+            if (status && plan) {
+              // Prevent a different Paddle customer from hijacking or canceling an active Pro account
+              let allowWrite = true;
+              try {
+                const currentRow = await env.MAIL_DB.prepare(
+                  'SELECT paddle_customer_id, plan, status FROM subscriptions WHERE user_email = ? LIMIT 1'
+                ).bind(userEmail).first();
+                if (
+                  currentRow &&
+                  currentRow.plan === 'pro' &&
+                  PADDLE_ACTIVE_STATUSES.has(String(currentRow.status || '').toLowerCase()) &&
+                  currentRow.paddle_customer_id &&
+                  custId &&
+                  String(currentRow.paddle_customer_id) !== custId
+                ) {
+                  allowWrite = false;
+                  console.warn('Blocked cross-customer subscription overwrite attempt', { userEmail, eventType });
+                }
+              } catch (e) {}
+
+              if (allowWrite) {
+                await env.MAIL_DB.prepare(`
+                  INSERT INTO subscriptions (user_email, paddle_customer_id, paddle_subscription_id, price_id, plan, status, current_period_end, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT(user_email) DO UPDATE SET
+                    paddle_customer_id = COALESCE(excluded.paddle_customer_id, subscriptions.paddle_customer_id),
+                    paddle_subscription_id = COALESCE(NULLIF(excluded.paddle_subscription_id, ''), subscriptions.paddle_subscription_id),
+                    price_id = COALESCE(excluded.price_id, subscriptions.price_id),
+                    plan = excluded.plan,
+                    status = excluded.status,
+                    current_period_end = COALESCE(excluded.current_period_end, subscriptions.current_period_end),
+                    updated_at = excluded.updated_at
+                `).bind(userEmail, custId, subId || null, priceId, plan, status, periodEnd, Date.now()).run();
+              }
+            }
           }
         }
         return jsonResponse({ success: true, received: true, eventType });
@@ -3047,14 +3090,17 @@ export default {
         const rawFilename = (obj.customMetadata && obj.customMetadata.filename) || 'attachment';
         const safeName = sanitizeAttachmentFilename(rawFilename);
         const safeAscii = safeName.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
-        const safeMime = getSafeDownloadMime(obj.httpMetadata && obj.httpMetadata.contentType);
+        const safeMime = getSafeDownloadMime(obj.httpMetadata && obj.httpMetadata.contentType, safeName);
         return new Response(obj.body, {
           status: 200,
           headers: {
             ...corsHeaders(_currentRequestOrigin),
             'Content-Type': safeMime,
             'Content-Disposition': `attachment; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+            'Content-Security-Policy': "sandbox; default-src 'none'",
             'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Cross-Origin-Resource-Policy': 'same-origin',
             'Cache-Control': 'private, no-store'
           }
         });
