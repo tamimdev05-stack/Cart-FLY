@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Private Cloud Email for Freelancers: Clean Client Workflow | Coveset</title>
+  <meta name="description" content="How freelancers use a private @coveset.com cloud email workspace to separate client threads from personal clutter, protect privacy, and send authenticated proposals.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://coveset.com/guides/private-cloud-email-for-freelancers">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://coveset.com/guides/private-cloud-email-for-freelancers">
+  <meta property="og:site_name" content="Coveset">
+  <meta property="og:title" content="Private Cloud Email for Freelancers: Clean Client Workflow">
+  <meta property="og:description" content="Keep client conversations separate from personal inbox noise with SPF/DKIM/DMARC deliverability, sandboxed attachments, and multi-account switching.">
+  <meta property="og:image" content="https://coveset.com/og-image.png?v=5.36">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Private Cloud Email for Freelancers: Clean Client Workflow">
+  <meta name="twitter:description" content="A practical client-ready email workflow for solo freelancers and consultants using Coveset.">
+  <meta name="twitter:image" content="https://coveset.com/og-image.png?v=5.36">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5.35">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=5.35">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=5.35">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/info.css?v=5.69">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Private Cloud Email for Freelancers: Clean Client Workflow",
+    "description": "How freelancers and independent consultants use a private cloud email workspace on @coveset.com for focused client communication, safe attachments, and clean deliverability.",
+    "url": "https://coveset.com/guides/private-cloud-email-for-freelancers",
+    "datePublished": "2027-01-01",
+    "dateModified": "2027-01-01",
+    "author": {
+      "@type": "Organization",
+      "name": "Coveset",
+      "url": "https://coveset.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "Coveset",
+      "url": "https://coveset.com/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://coveset.com/logo.png?v=5.35"
+      }
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://coveset.com/" },
+      { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://coveset.com/guides" },
+      { "@type": "ListItem", "position": 3, "name": "Private Cloud Email for Freelancers", "item": "https://coveset.com/guides/private-cloud-email-for-freelancers" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Can freelancers use @coveset.com for client communication?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Coveset authenticates outbound mail with SPF, DKIM, and strict DMARC (p=reject), supports rich text formatting with hidden Cc and Bcc toggles, and lets you send private attachments up to 5 MB on Free or 15 MB on Coveset Pro."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How can I remove the Sent with Coveset footer on client emails?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Free outbound messages include a subtle one-line Sent with Coveset footer. Upgrading to Coveset Pro ($5/month or $48/year via Paddle) removes that footer automatically and extends message and attachment retention to 1 year."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I keep separate mailboxes for different freelance projects?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Coveset lets you switch between up to 3 saved mailboxes per browser on Free, or unlimited saved mailboxes on Coveset Pro, using an HttpOnly session vault."
+        }
+      }
+    ]
+  }
+  </script>
+  <script src="/boot.js?v=5.58"></script>
+</head>
+<body>
+  <div class="info-shell">
+    <header class="info-header">
+      <a href="/" class="info-brand" aria-label="Coveset home">
+        <img src="/logo-light.png?v=5.35" alt="Coveset" width="32" height="32" decoding="async" class="info-logo info-logo-light">
+        <img src="/logo-dark.png?v=5.35" alt="" aria-hidden="true" width="32" height="32" decoding="async" class="info-logo info-logo-dark">
+        <span class="info-brand-name">Coveset</span>
+        <span class="info-brand-cap">Workspace</span>
+      </a>
+      <nav class="info-nav" aria-label="Primary navigation">
+        <a href="/features" class="nav-link">Features</a>
+        <a href="/pricing" class="nav-link">Pricing</a>
+        <a href="/guides" class="nav-link active">Guides</a>
+        <a href="/about" class="nav-link">About</a>
+        <button type="button" class="info-theme-btn" id="themeToggle" aria-label="Toggle color theme" title="Toggle theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 15A9 9 0 0 1 9 3.5a9 9 0 1 0 11.5 11.5z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>
+        </button>
+        <a href="/create" class="info-btn-primary">Create mailbox</a>
+      </nav>
+    </header>
+
+    <main class="info-main">
+      <div class="info-kicker"><a href="/guides" style="color:inherit;text-decoration:none;">Guides</a> / Freelancers</div>
+      <h1>Private Cloud Email for Freelancers: Clean Client Workflow</h1>
+      <p class="info-lead">Mixing client briefs with shopping receipts, newsletters, and promotional tabs is an easy way to miss an urgent message. A dedicated private cloud mailbox gives your freelance work a calm, focused space of its own.</p>
+
+      <div class="info-prose">
+        <h2>Why a separate client mailbox pays off</h2>
+        <p>When every invoice, SaaS notification, and personal signup lands in one crowded inbox, finding a client's feedback thread takes longer than replying to it. Moving active project communication into a dedicated <strong>@coveset.com</strong> mailbox separates deep work from everyday noise without forcing you to configure mail servers or manage bulky desktop clients.</p>
+
+        <h2>5 steps for a clean freelance setup on Coveset</h2>
+        <div class="info-grid">
+          <div class="info-card">
+            <h3>1. Claim a crisp, readable handle</h3>
+            <p>Pick a short, memorable address like your name or studio name on <strong>@coveset.com</strong> instead of adding random digits to a crowded legacy provider.</p>
+          </div>
+          <div class="info-card">
+            <h3>2. Separate clients or roles</h3>
+            <p>Keep one mailbox for active retainers and another for cold outreach or vendor accounts. Switch between up to 3 saved accounts on Free (unlimited on Pro).</p>
+          </div>
+          <div class="info-card">
+            <h3>3. Write structured proposals fast</h3>
+            <p>Use Coveset's built-in rich text composer for clear headings, bulleted deliverables, quotes, and links, with optional Cc and Bcc toggles tucked neatly out of the way.</p>
+          </div>
+          <div class="info-card">
+            <h3>4. Share client files safely</h3>
+            <p>Attach contracts, PDFs, or design previews up to 5 MB on Free (15 MB on Pro). Files are stored privately and served with strict sandbox download headers.</p>
+          </div>
+          <div class="info-card">
+            <h3>5. Block pixel trackers &amp; spam</h3>
+            <p>External tracking images stay blocked until you click Load images, and unwanted outreach domains can be blocked permanently before reaching your inbox.</p>
+          </div>
+          <div class="info-card">
+            <h3>6. Protect work in progress</h3>
+            <p>Drafts auto-save for 30 days while you refine a pitch, and deleted threads stay recoverable in Trash for 15 days in case you archive too quickly.</p>
+          </div>
+        </div>
+
+        <h2>Deliverability and privacy you do not have to babysit</h2>
+        <p>For freelancers, an unread proposal sitting in a client's spam folder hurts more than a slow UI. <a href="/features">Coveset</a> enforces <strong>SPF, DKIM, and strict DMARC (p=reject)</strong> across outbound mail so legitimate client replies land reliably. On the receiving side, incoming HTML messages render inside a strict sandbox with zero scripts, keeping unfamiliar attachments and cold-email tracking pixels contained.</p>
+        <p>Be sure to add a trusted personal email as your optional recovery address in Security settings so you can reset your password anytime using a 6-digit OTP verification code.</p>
+
+        <h2>Free vs Coveset Pro for client work</h2>
+        <p>Many solo freelancers start on the Free plan ($0/month) while testing a new workflow or handling occasional inquiries. It includes zero inbox ads, 60-day rolling retention, 5 MB attachments, 15-day Sent attachment retention, and a subtle one-line <em>Sent with Coveset</em> footer on outbound mail.</p>
+        <p>Once you manage ongoing client retainers, <a href="/pricing">Coveset Pro</a> ($5/month or $48/year via Paddle) is built for cleaner presentation and longer project timelines:</p>
+        <ul>
+          <li><strong>No outbound footer:</strong> Removes the <em>Sent with Coveset</em> line so every client reply looks purely yours.</li>
+          <li><strong>1-year history:</strong> Retains messages and attachments up to 365 days across active contracts.</li>
+          <li><strong>15 MB attachments:</strong> Room for higher-resolution proofs, decks, and signed PDFs.</li>
+          <li><strong>Unlimited saved accounts:</strong> Switch smoothly between studio, billing, and project mailboxes in one browser.</li>
+        </ul>
+
+        <div class="pricing-note">
+          <h2>Honest Fit Check for Freelancers</h2>
+          <p><strong>Choose Coveset when:</strong> you want a fast, ad-free browser inbox at <strong>@coveset.com</strong> for client replies, proposals, and focused daily triage.<br><br>
+          <strong>Consider a full custom-domain suite when:</strong> a client requires you to send from <em>@yourcustomdomain.com</em>, you need multi-year tax compliance archives beyond 1 year, or your workflow depends on shared Google Drive and Calendar invites. (See our <a href="/guides/coveset-vs-gmail">Coveset vs Gmail comparison</a> for the full breakdown.)</p>
+        </div>
+
+        <h2>Frequently asked questions</h2>
+        <h3>Can freelancers use @coveset.com for client communication?</h3>
+        <p>Yes. Outbound emails are authenticated with SPF, DKIM, and strict DMARC (p=reject), and you get rich text formatting, hidden Cc/Bcc fields, and private file attachments.</p>
+        <h3>How can I remove the Sent with Coveset footer on client emails?</h3>
+        <p>Upgrading to <a href="/pricing">Coveset Pro</a> ($5/month or $48/year) removes the outbound footer automatically, alongside 15 MB attachments and 1-year retention.</p>
+        <h3>Can I keep separate mailboxes for different freelance projects?</h3>
+        <p>Yes. Save and switch between up to 3 mailboxes per browser on Free, or unlimited saved mailboxes on Coveset Pro, using Coveset's HttpOnly session vault.</p>
+      </div>
+
+      <div class="info-cta-box">
+        <div>
+          <h2>Set up your freelance mailbox in seconds</h2>
+          <p>Start free on @coveset.com with zero inbox ads, or upgrade to Pro anytime for footer removal and 1-year history.</p>
+        </div>
+        <div class="info-cta-actions">
+          <a href="/pricing" class="info-btn-secondary">Compare Free &amp; Pro</a>
+          <a href="/create" class="info-btn-primary">Create free mailbox</a>
+        </div>
+      </div>
+    </main>
+
+    <footer class="info-footer">
+      <span>© 2027 Coveset · coveset.com</span>
+      <nav aria-label="Footer navigation">
+        <a href="/">Home</a>
+        <a href="/features">Features</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/guides">Guides</a>
+        <a href="/about">About</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/refund">Refund Policy</a>
+        <a href="mailto:support@coveset.com">support@coveset.com</a>
+      </nav>
+    </footer>
+  </div>
+  <script src="/info.js?v=5.42"></script>
+</body>
+</html>

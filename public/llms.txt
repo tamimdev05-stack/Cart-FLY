@@ -20,6 +20,7 @@
 - [Guides](https://coveset.com/guides): Practical guides on minimalist webmail, email privacy, and fast workflows.
 - [Best Minimalist Webmail for Focus and Speed in 2027](https://coveset.com/guides/minimalist-webmail): Criteria for calm, fast webmail workspaces and honest fit trade-offs.
 - [Coveset vs Gmail: Honest Comparison for 2027](https://coveset.com/guides/coveset-vs-gmail): Side-by-side comparison of ads, privacy defaults, retention, attachments, and pricing.
+- [Private Cloud Email for Freelancers](https://coveset.com/guides/private-cloud-email-for-freelancers): Client-ready @coveset.com workflow covering deliverability, attachments, multi-account switching, and Pro footer removal.
 - [About](https://coveset.com/about): Mission, reliability standards, domain continuity, and official contact emails.
 - [Privacy Policy](https://coveset.com/privacy): Data collection, hashed password storage, retention rules, and account deletion details.
 - [Terms of Service](https://coveset.com/terms): Acceptable use, anti-spam policy, reserved usernames, and rate limits.
