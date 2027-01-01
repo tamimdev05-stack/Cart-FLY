@@ -9,48 +9,59 @@
   Cross-Origin-Resource-Policy: same-origin
 
 /
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
   Link: <https://coveset.com/llms.txt>; rel="describedby"; type="text/plain"
 
 /features
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
   Link: <https://coveset.com/llms.txt>; rel="describedby"; type="text/plain"
 
 /pricing
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cdn.paddle.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.paddle.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com https://*.paddle.com; frame-src 'self' data: https://challenges.cloudflare.com https://*.paddle.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self';
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
   Link: <https://coveset.com/llms.txt>; rel="describedby"; type="text/plain"
 
 /pricing/
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cdn.paddle.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.paddle.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com https://*.paddle.com; frame-src 'self' data: https://challenges.cloudflare.com https://*.paddle.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self';
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
 
 /pricing.html
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cdn.paddle.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.paddle.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com https://*.paddle.com; frame-src 'self' data: https://challenges.cloudflare.com https://*.paddle.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self';
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
 
 /guides
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
   Link: <https://coveset.com/llms.txt>; rel="describedby"; type="text/plain"
 
 /guides/*
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
   Link: <https://coveset.com/llms.txt>; rel="describedby"; type="text/plain"
 
 /about
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
   Link: <https://coveset.com/llms.txt>; rel="describedby"; type="text/plain"
 
 /privacy
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
 
 /terms
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
 
 /refund
+  Content-Type: text/html; charset=utf-8
   X-Robots-Tag: index, follow
 
 /u/*
