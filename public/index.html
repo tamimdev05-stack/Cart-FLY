@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Coveset | Free Private Cloud Email &amp; @coveset.com Inbox</title>
   <meta name="description" content="Coveset is a fast, private cloud email service on @coveset.com. Create a password-protected webmail inbox with real-time sync, OTP recovery, sender blocking, and 60-day auto-retention.">
-  <meta name="keywords" content="Coveset, cloud email, private email service, free webmail, @coveset.com, email inbox, secure mailbox, custom domain email">
+  <meta name="keywords" content="Coveset, cloud email, private email service, free webmail, @coveset.com, email inbox, secure mailbox, email aliases, scheduled send">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
@@ -77,23 +77,53 @@
         "applicationSubCategory": "Email Client & Webmail Service",
         "operatingSystem": "All",
         "browserRequirements": "Requires JavaScript and a modern web browser.",
-        "description": "Coveset is a fast, private cloud email service providing password-protected @coveset.com mailboxes with real-time inbox sync, OTP password recovery, sender blocking, and automatic 60-day message retention.",
+        "description": "Coveset is a fast, private cloud email service providing password-protected @coveset.com mailboxes with real-time inbox sync, Hide-My-Email aliases, custom signatures, scheduled send, OTP password recovery, sender blocking, and automatic rolling retention.",
         "image": "https://coveset.com/og-image.png?v=5.36",
         "logo": "https://coveset.com/logo.png?v=5.35",
         "featureList": [
           "Free @coveset.com cloud email address",
-          "Real-time inbox and outbound email sending",
-          "Password protection with OTP recovery email",
-          "Automatic 60-day rolling message retention",
-          "Sender and domain blocklist",
-          "Up to 3 saved mailboxes with instant switching",
+          "Real-time inbox and authenticated outbound email sending (SPF, DKIM, DMARC)",
+          "Hide-My-Email aliases on Coveset Pro (10) and Business / Ultimate (50)",
+          "Custom email signatures and Scheduled Send (Send Later)",
+          "Rich text compose with private sandboxed attachments (5 MB Free, 15 MB Pro, 25 MB Business)",
+          "Password protection with 6-digit OTP recovery email",
+          "Automatic 60-day rolling retention on Free and 1-year retention on Pro and Business",
+          "Sender and domain blocklist with sandboxed HTML email viewer",
+          "Up to 3 saved mailboxes on Free (unlimited on Pro and Business)",
           "Light and dark monochrome workspace"
         ],
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        },
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Free",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "name": "Coveset Pro Monthly",
+            "price": "5",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "name": "Coveset Pro Annual",
+            "price": "48",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "name": "Coveset Business Monthly (Ultimate)",
+            "price": "15",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "name": "Coveset Business Annual (Ultimate)",
+            "price": "144",
+            "priceCurrency": "USD"
+          }
+        ],
         "provider": { "@id": "https://coveset.com/#organization" }
       },
       {
@@ -113,7 +143,7 @@
             "name": "Is Coveset free to use?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Creating an @coveset.com mailbox, sending and receiving emails, using the sender blocklist, and switching between up to 3 saved accounts are free."
+              "text": "Yes. Creating an @coveset.com mailbox, sending and receiving emails, scheduling up to 5 emails, using the sender blocklist, and switching between up to 3 saved accounts are free. Optional Coveset Pro ($5/month or $48/year) and Coveset Business / Ultimate ($15/month or $144/year) add Hide-My-Email aliases, custom signatures, higher limits, larger attachments, and 1-year retention."
             }
           },
           {
@@ -121,7 +151,7 @@
             "name": "How long are emails stored in Coveset?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Coveset uses a rolling 60-day retention policy. Each day, only individual messages older than 60 days are automatically removed while newer emails remain untouched."
+              "text": "On the Free plan, Coveset uses a rolling 60-day retention policy (15 days for Trash and Sent attachments, 30 days for Drafts). Active Coveset Pro and Coveset Business plans retain messages and attachments for up to 1 year (365 days)."
             }
           },
           {
@@ -487,11 +517,11 @@
                 </details>
                 <details>
                   <summary>Is Coveset free to use?</summary>
-                  <p>Yes. Creating an <strong>@coveset.com</strong> mailbox, sending and receiving emails, using the sender blocklist, and switching between up to 3 saved accounts are free.</p>
+                  <p>Yes. Creating an <strong>@coveset.com</strong> mailbox, sending and receiving emails, scheduling up to 5 emails, using the sender blocklist, and switching between up to 3 saved accounts are free. Optional <strong>Coveset Pro</strong> ($5/month or $48/year) and <strong>Coveset Business / Ultimate</strong> ($15/month or $144/year) add Hide-My-Email aliases, custom signatures, higher limits, larger attachments, and 1-year retention.</p>
                 </details>
                 <details>
                   <summary>How long are emails stored in Coveset?</summary>
-                  <p>Coveset uses a rolling 60-day retention policy. Each day, only individual messages older than 60 days are automatically removed while newer emails remain untouched.</p>
+                  <p>On the Free plan, Coveset uses a rolling 60-day retention policy (15 days for Trash and Sent attachments, 30 days for Drafts). Active <strong>Coveset Pro</strong> and <strong>Coveset Business</strong> plans retain messages and attachments for up to 1 year (365 days).</p>
                 </details>
                 <details>
                   <summary>Can I recover my Coveset account if I forget my password?</summary>
@@ -987,7 +1017,7 @@
               </div>
             </div>
 
-            <!-- TAB 3B: PRO TOOLS (Aliases, Signature, Scheduled Send, Custom Domains) -->
+            <!-- TAB 3B: PRO TOOLS (Aliases, Signature, Scheduled Send) -->
             <div class="settings-tab-panel" id="settingsPanelProTools">
               <header class="settings-panel-header">
                 <h2>Pro Tools</h2>

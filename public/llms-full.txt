@@ -8,19 +8,24 @@ Coveset provides personal and workspace cloud email without ads, cluttered promo
 ## Features
 - **Custom @coveset.com Address:** Unique usernames with duplicate signup protection and reserved administrative handles (such as `admin`, `support`, `security`, `info`, and `abuse`).
 - **Real-Time Inbox & Authenticated Sending:** Receive emails fast and send replies or new messages with SPF, DKIM, and strict DMARC (`p=reject`) authentication.
+- **Hide-My-Email Aliases (Pro & Business):** Create private `@coveset.com` aliases (10 on Coveset Pro, 50 on Coveset Business / Ultimate) to protect your real address and pause spam in 1 click. Incoming alias mail is tagged with the alias it arrived via.
+- **Custom Email Signature (Pro & Business):** Configure a personal or business signature in Pro Tools that is automatically appended to outbound emails.
+- **Scheduled Send (Send Later):** Queue emails from Compose (presets like +1 hour, Tomorrow 9 AM, or custom date/time). Dispatches automatically every 5 minutes, with up to 5 pending emails on Free, 50 on Pro, and 100 on Business.
 - **Rich Text Compose & Hidden Cc/Bcc:** Clean zero-dependency rich text editor (headings, fonts, sizes, bold/italic/underline/strikethrough, colors, alignment, lists, blockquote, inline code, safe links) plus hidden-by-default Cc and Bcc toggles.
-- **Private Attachments & Sandbox Downloads:** Up to 5 MB per outbound email on Free (15 MB on Coveset Pro), stored privately and served with strict `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: sandbox; default-src 'none'` headers. Dangerous extensions (`.exe`, `.js`, `.php`, `.html`, `.svg`, `.xml`, `.lnk`, etc.) are blocked.
+- **Private Attachments & Sandbox Downloads:** Up to 5 MB per outbound email on Free, 15 MB on Coveset Pro, and 25 MB on Coveset Business (Ultimate). Attachments are stored privately and served with strict `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: sandbox; default-src 'none'` headers. Dangerous extensions (`.exe`, `.js`, `.php`, `.html`, `.svg`, `.xml`, `.lnk`, etc.) are blocked.
 - **Trash Recovery & Auto-Saved Drafts:** Deleted messages move to Trash with 15-day recovery and instant permanent delete option. Drafts auto-save next to Compose with 30-day automatic cleanup.
 - **Privacy-First Viewer:** Incoming HTML emails render inside a strict sandbox (`allow-popups allow-popups-to-escape-sandbox`, no scripts or same-origin) with external tracking images blocked by default until clicked.
 - **Password Protection & OTP Recovery:** Salted password hashes, HttpOnly session vault cookies, Cloudflare Turnstile bot protection, and 6-digit recovery-email OTP reset.
-- **Rolling Retention:** Free plan keeps messages 60 days (Sent attachments 15 days). Coveset Pro retains messages and attachments up to 1 year (365 days).
+- **Rolling Retention:** Free plan keeps messages 60 days (Sent attachments 15 days). Coveset Pro and Coveset Business retain messages and attachments up to 1 year (365 days).
 - **Sender & Domain Blocklist:** Block specific senders (`spam@example.com`) or entire domains (`@example.com`) before messages enter the inbox.
-- **Multi-Account Switching:** Save up to 3 mailboxes per browser on Free (unlimited on Pro) with instant switching.
+- **Multi-Account Switching:** Save up to 3 mailboxes per browser on Free (unlimited on Pro and Business) with instant switching.
+- **Desktop Notifications & Seasonal Themes:** Optional browser desktop alerts with chime sound and subtle automatic seasonal atmosphere (can be toggled off in Settings).
 - **Permanent Account Deletion:** Delete your account and all stored messages permanently from Settings after confirming your password.
 
 ## Pricing
-- **Free ($0/month):** 1 custom `@coveset.com` mailbox per signup, zero inbox ads, 5 MB attachments, 60-day rolling inbox, 15-day Trash recovery, 30-day Drafts, 15-day Sent attachment retention, up to 3 saved accounts, and a subtle one-line `Sent with Coveset` footer on outbound messages.
-- **Coveset Pro ($5/month or $48/year via Paddle):** Everything in Free plus expanded outbound sending quota, 1-year message and attachment retention, 15 MB attachments per email, unlimited saved mailbox switching, removal of the `Sent with Coveset` footer, and priority support via `support@coveset.com`.
+- **Free ($0/month):** 1 custom `@coveset.com` mailbox per signup, zero inbox ads, 5 MB attachments, 60-day rolling inbox, 15-day Trash recovery, 30-day Drafts, 15-day Sent attachment retention, up to 5 pending scheduled sends, up to 3 saved accounts, and a subtle one-line `Sent with Coveset` footer on outbound messages.
+- **Coveset Pro ($5/month or $48/year via Paddle):** Everything in Free plus 10 Hide-My-Email aliases, custom email signature, up to 50 pending scheduled sends, 1-year message and attachment retention, 15 MB attachments per email, unlimited saved mailbox switching, and removal of the `Sent with Coveset` footer.
+- **Coveset Business / Ultimate ($15/month or $144/year via Paddle):** Everything in Coveset Pro plus 50 Hide-My-Email aliases, up to 100 pending scheduled sends, 25 MB attachments per email, gold `Ultimate` badge across the workspace, and priority support via `support@coveset.com`.
 - **Merchant of Record:** Paid subscriptions are processed securely in USD by Paddle (paddle.com). First-time subscriptions are covered by a 14-day refund policy (`/refund`).
 
 ## Frequently Asked Questions
@@ -29,10 +34,13 @@ Coveset provides personal and workspace cloud email without ads, cluttered promo
 Coveset is a fast, minimalist cloud email service where you can create a password-protected `@coveset.com` mailbox to send and receive emails directly from your browser.
 
 ### Is Coveset free to use?
-Yes. Creating an `@coveset.com` mailbox, sending and receiving emails, using the sender blocklist, and switching between up to 3 saved accounts are free. Optional `Coveset Pro` costs `$5/month` or `$48/year`.
+Yes. Creating an `@coveset.com` mailbox, sending and receiving emails, scheduling up to 5 emails, using the sender blocklist, and switching between up to 3 saved accounts are free. Optional `Coveset Pro` costs `$5/month` (`$48/year`), and `Coveset Business` (Ultimate) costs `$15/month` (`$144/year`).
 
 ### How long are emails stored in Coveset?
-On Free, rolling retention keeps inbox and sent messages for 60 days, Trash for 15 days, Drafts for 30 days, and Sent attachments for 15 days. Active `Coveset Pro` plans retain messages and attachments for up to 1 year (365 days).
+On Free, rolling retention keeps inbox and sent messages for 60 days, Trash for 15 days, Drafts for 30 days, and Sent attachments for 15 days. Active `Coveset Pro` and `Coveset Business` plans retain messages and attachments for up to 1 year (365 days).
+
+### Does Coveset support email aliases and scheduled send?
+Yes. Free includes up to 5 pending scheduled sends (auto-dispatched every 5 minutes). `Coveset Pro` adds 10 Hide-My-Email aliases, custom email signatures, and 50 pending scheduled sends. `Coveset Business` (Ultimate) expands this to 50 aliases and 100 pending scheduled sends.
 
 ### Can I recover my Coveset account if I forget my password?
 Yes. Link any personal recovery email address in Security settings to reset your password using a 6-digit verification code.
