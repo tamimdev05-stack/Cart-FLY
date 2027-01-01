@@ -525,35 +525,75 @@ function getSafeDownloadMime(rawMime, filename = '') {
   return clean;
 }
 
+function decodeHtmlEntitiesMinimal(str) {
+  return String(str || '')
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#([0-9]+);?/g, (_, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;|&newline;/gi, '')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&amp;/gi, '&');
+}
+
+function sanitizeOutboundStyle(rawStyle) {
+  const safeDecls = [];
+  const stripped = decodeHtmlEntitiesMinimal(rawStyle).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const decl of stripped.split(';')) {
+    const colonIdx = decl.indexOf(':');
+    if (colonIdx === -1) continue;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    const value = decl.slice(colonIdx + 1).trim();
+    if (!prop || !value || !/^[a-z-]+$/.test(prop)) continue;
+    if (/^(?:position|z-index|behavior|-moz-binding|filter|backdrop-filter|-webkit-mask(?:-image)?|mask(?:-image)?|content|cursor|background-image|border-image(?:-source)?|list-style-image)$/.test(prop)) {
+      if (prop === 'position' && /^(?:static|relative)$/i.test(value)) {
+        safeDecls.push(`${prop}: ${value}`);
+      }
+      continue;
+    }
+    if (/url\s*\(|image-set\s*\(|expression\s*\(|@import|javascript:|vbscript:|data:|\\[0-9a-f]/i.test(value)) {
+      continue;
+    }
+    if (prop === 'background' && !/^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.,\s%]+\s*\)|hsla?\(\s*[\d.,\s%]+\s*\)|[a-z]+)$/i.test(value)) {
+      continue;
+    }
+    safeDecls.push(`${prop}: ${value}`);
+  }
+  return safeDecls.join('; ');
+}
+
 function sanitizeOutboundHtml(rawHtml) {
   let html = String(rawHtml || '').slice(0, 200000);
   if (!html) return '';
-  // Remove high-risk elements including their inner contents
-  html = html.replace(/<\s*(script|style|iframe|object|embed|form|svg|math|noscript|template|head|title)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
-  // Remove stray self-closing or unclosed dangerous tags
-  html = html.replace(/<\s*\/?\s*(script|style|iframe|object|embed|form|input|button|textarea|select|meta|link|base|svg|math|noscript|template|frame|frameset)\b[^>]*>/gi, '');
-  // Strip inline event handlers (onclick=, onerror=, etc.)
-  html = html.replace(/\s+on[a-z0-9_-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  // Neutralize javascript:, vbscript:, and dangerous data: URLs in href/src
-  html = html.replace(/\s+(href|src|xlink:href)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, attr, full, q1, q2, uq) => {
-    const val = String(q1 ?? q2 ?? uq ?? '').trim();
+  // Remove high-risk elements including their inner contents (repeat to defeat nested tag tricks)
+  let prev = '';
+  for (let i = 0; i < 4 && html !== prev; i++) {
+    prev = html;
+    html = html.replace(/<\s*(script|style|iframe|object|embed|form|svg|math|noscript|template|head|title|picture|video|audio|canvas|applet|xml|marquee|frameset)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+    html = html.replace(/<\s*\/?\s*(script|style|iframe|object|embed|form|input|button|textarea|select|meta|link|base|svg|math|noscript|template|frame|frameset|img|picture|source|video|audio|track|canvas|applet|area|map|portal|head|title|xml|marquee)\b[^>]*>/gi, '');
+  }
+  // Strip inline event handlers and risky attributes (including formaction, xlink:href, srcset, poster, background, src)
+  html = html.replace(/[\s/]+(?:on[a-z0-9_-]*|srcdoc|id|class|src|srcset|imagesrcset|formaction|action|xlink:href|poster|background|ping|data|codebase|dynsrc|lowsrc|usemap|longdesc|manifest|autofocus|xmlns(?::[a-z0-9_-]+)?|[a-z0-9_-]+:href)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  // Also strip boolean event/dangerous attrs without values
+  html = html.replace(/[\s/]+(?:on[a-z0-9_-]*|autofocus)(?=[\s/>])/gi, '');
+  // Neutralize javascript:, vbscript:, and dangerous data: URLs in href
+  html = html.replace(/([\s/]+)href\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, ws, full, q1, q2, uq) => {
+    const val = decodeHtmlEntitiesMinimal(String(q1 ?? q2 ?? uq ?? '').trim());
     const compact = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-    if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact)) {
-      return ` ${attr}="#"`;
-    }
-    if (attr.toLowerCase() === 'href' && !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
-      return ` ${attr}="#"`;
+    if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact) || !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
+      return `${ws}href="#"`;
     }
     return m;
   });
-  // Strip risky CSS position/expression inside style attributes
-  html = html.replace(/\sstyle\s*=\s*("([^"]*)"|'([^']*)')/gi, (m, full, s1, s2) => {
-    const styleVal = String(s1 ?? s2 ?? '')
-      .replace(/expression\s*\([^)]*\)/gi, '')
-      .replace(/url\s*\(\s*['"]?\s*(?:javascript:|vbscript:|data:)[^)]*\)/gi, '')
-      .replace(/position\s*:\s*(?:fixed|absolute|sticky)\s*;?/gi, '')
-      .replace(/z-index\s*:\s*[^;]+;?/gi, '')
-      .trim();
+  // Strictly sanitize style attributes (blocks url(), image-set(), expression(), @import, escapes, overlays)
+  html = html.replace(/[\s/]+style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, s1, s2, s3) => {
+    const styleVal = sanitizeOutboundStyle(String(s1 ?? s2 ?? s3 ?? ''));
     return styleVal ? ` style="${styleVal.replace(/"/g, '&quot;')}"` : '';
   });
   return html;

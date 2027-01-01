@@ -225,6 +225,32 @@ const composeLinkApplyBtn = document.getElementById('composeLinkApplyBtn');
 const composeLinkCancelBtn = document.getElementById('composeLinkCancelBtn');
 let savedRteRange = null;
 
+function sanitizeComposeStyle(rawStyle) {
+  const safeDecls = [];
+  const stripped = String(rawStyle || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const decl of stripped.split(';')) {
+    const colonIdx = decl.indexOf(':');
+    if (colonIdx === -1) continue;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    const value = decl.slice(colonIdx + 1).trim();
+    if (!prop || !value || !/^[a-z-]+$/.test(prop)) continue;
+    if (/^(?:position|z-index|behavior|-moz-binding|filter|backdrop-filter|-webkit-mask(?:-image)?|mask(?:-image)?|content|cursor|background-image|border-image(?:-source)?|list-style-image)$/.test(prop)) {
+      if (prop === 'position' && /^(?:static|relative)$/i.test(value)) {
+        safeDecls.push(`${prop}: ${value}`);
+      }
+      continue;
+    }
+    if (/url\s*\(|image-set\s*\(|expression\s*\(|@import|javascript:|vbscript:|data:|\\[0-9a-f]/i.test(value)) {
+      continue;
+    }
+    if (prop === 'background' && !/^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.,\s%]+\s*\)|hsla?\(\s*[\d.,\s%]+\s*\)|[a-z]+)$/i.test(value)) {
+      continue;
+    }
+    safeDecls.push(`${prop}: ${value}`);
+  }
+  return safeDecls.join('; ');
+}
+
 function sanitizeComposeHtml(rawHtml) {
   if (!rawHtml) return '';
   try {
@@ -232,27 +258,36 @@ function sanitizeComposeHtml(rawHtml) {
     const doc = parser.parseFromString(`<div>${rawHtml}</div>`, 'text/html');
     const root = doc.body.firstChild;
     if (!root) return '';
-    const forbidTags = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base', 'svg', 'math', 'noscript', 'template'];
+    const forbidTags = [
+      'script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select',
+      'meta', 'link', 'base', 'svg', 'math', 'noscript', 'template',
+      'img', 'picture', 'source', 'video', 'audio', 'track', 'canvas', 'applet',
+      'frame', 'frameset', 'area', 'map', 'portal', 'head', 'title', 'xml', 'marquee'
+    ];
     forbidTags.forEach(tag => root.querySelectorAll(tag).forEach(el => el.remove()));
+    const forbidAttrs = new Set([
+      'srcdoc', 'id', 'class', 'src', 'srcset', 'imagesrcset',
+      'formaction', 'action', 'xlink:href', 'poster', 'background', 'ping',
+      'data', 'codebase', 'dynsrc', 'lowsrc', 'usemap', 'longdesc', 'manifest',
+      'autofocus', 'target', 'rel'
+    ]);
     root.querySelectorAll('*').forEach(el => {
       for (const attr of Array.from(el.attributes)) {
         const name = attr.name.toLowerCase();
         const val = String(attr.value || '').trim();
-        if (name.startsWith('on') || name === 'srcdoc' || name === 'id' || name === 'class') {
+        if (name.startsWith('on') || name.startsWith('xmlns') || name.endsWith(':href') || forbidAttrs.has(name)) {
           el.removeAttribute(attr.name);
-        } else if (name === 'href' || name === 'src') {
+        } else if (name === 'href') {
+          if (el.tagName !== 'A') {
+            el.removeAttribute(attr.name);
+            continue;
+          }
           const compact = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-          if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact)) {
-            el.setAttribute(attr.name, '#');
-          } else if (name === 'href' && !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
+          if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact) || !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
             el.setAttribute(attr.name, '#');
           }
         } else if (name === 'style') {
-          const cleaned = val
-            .replace(/expression\s*\([^)]*\)/gi, '')
-            .replace(/position\s*:\s*(?:fixed|absolute|sticky)\s*;?/gi, '')
-            .replace(/url\s*\([^)]*\)/gi, '')
-            .trim();
+          const cleaned = sanitizeComposeStyle(val);
           if (cleaned) el.setAttribute('style', cleaned);
           else el.removeAttribute('style');
         }
