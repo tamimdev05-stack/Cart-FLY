@@ -11887,3 +11887,26 @@ html[data-theme="dark"] .pro-dns-all-ok {
 .pro-dns-verified-fold summary:hover {
   color: var(--mf-ink, #171717);
 }
+
+.pro-dns-verified-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pro-dns-verified-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mf-line, #dcdcd8);
+  background: var(--mf-surface, #ffffff);
+}
+
+.pro-dns-verified-label {
+  font-size: 12px;
+  color: var(--mf-ink, #171717);
+  font-weight: 500;
+}

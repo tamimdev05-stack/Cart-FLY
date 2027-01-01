@@ -231,11 +231,14 @@
         var verifiedFoldHtml = verifiedRows.length > 0
           ? '<details class="pro-dns-verified-fold">' +
               '<summary>Show ' + verifiedRows.length + ' verified record' + (verifiedRows.length > 1 ? 's' : '') + ' (' + verifiedRows.map(function (r) { return r.type; }).join(', ') + ')</summary>' +
-              '<div class="pro-dns-table-wrap" style="margin-top:8px;">' +
-                '<table class="pro-dns-table">' +
-                  '<thead><tr><th>Type</th><th>Name / Host</th><th>Value / Target</th><th>Priority</th><th>Status</th></tr></thead>' +
-                  '<tbody>' + renderRows(verifiedRows) + '</tbody>' +
-                '</table>' +
+              '<div class="pro-dns-verified-chips">' +
+                verifiedRows.map(function (r) {
+                  return '<div class="pro-dns-verified-item">' +
+                    '<span class="pro-tool-chip is-muted">' + esc(r.type) + '</span>' +
+                    '<span class="pro-dns-verified-label">' + esc(r.purpose) + '</span>' +
+                    '<span class="pro-tool-chip is-ok">Verified</span>' +
+                  '</div>';
+                }).join('') +
               '</div>' +
             '</details>'
           : '';
