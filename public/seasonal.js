@@ -11,8 +11,6 @@
     2028: { ramadan: '2028-01-29', eidFitr: '2028-02-28', eidAdha: '2028-05-06' }
   };
 
-  var VALID_SEASONS = ['winter', 'halloween', 'ramadan', 'eid', 'christmas', 'newyear', 'boishakh', 'spring'];
-
   function toUtcMs(y, m, d) {
     return Date.UTC(y, m - 1, d);
   }
@@ -171,10 +169,6 @@
   }
 
   function resolveSeasonFromEnv() {
-    var params = new URLSearchParams(window.location.search || '');
-    var forced = (params.get('season') || '').trim().toLowerCase();
-    if (forced === 'none' || forced === 'off') return null;
-    if (VALID_SEASONS.indexOf(forced) !== -1) return forced;
     if (!isEnabledByUser()) return null;
     return detectActiveSeason(new Date());
   }
