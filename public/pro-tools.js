@@ -216,16 +216,72 @@
           }).join('');
         };
 
+        var renderPendingGuide = function (list, dName) {
+          if (!list.length) return '';
+          var cards = list.map(function (rec, idx) {
+            var fullHost = rec.host === '@' ? dName : (rec.host + '.' + dName);
+            var isMx = rec.type === 'MX';
+            return '<div class="pro-pending-guide-card">' +
+              '<div class="pro-pending-guide-head">' +
+                '<span class="pro-pending-step-num">' + (idx + 1) + '</span>' +
+                '<strong>' + esc(rec.type) + ' Record: ' + esc(rec.purpose) + '</strong>' +
+                '<span class="pro-tool-chip is-muted">Pending</span>' +
+              '</div>' +
+              '<div class="pro-pending-kv-grid">' +
+                '<div class="pro-kv-row"><span class="pro-kv-key">Type</span><div class="pro-kv-val"><code class="pro-dns-val">' + esc(rec.type) + '</code></div></div>' +
+                '<div class="pro-kv-row"><span class="pro-kv-key">Name / Host</span><div class="pro-kv-val"><code class="pro-dns-val pro-dns-val-nowrap">' + esc(rec.host) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.host) + '">Copy</button>' + (rec.host !== '@' ? '<span class="pro-kv-note">or full: <code class="pro-dns-val">' + esc(fullHost) + '</code> <button type="button" class="pro-copy-mini" data-dns-copy="' + esc(fullHost) + '">Copy</button></span>' : '<span class="pro-kv-note">(means root domain ' + esc(dName) + ')</span>') + '</div></div>' +
+                '<div class="pro-kv-row"><span class="pro-kv-key">' + (isMx ? 'Mail server' : 'Content / Value') + '</span><div class="pro-kv-val"><code class="pro-dns-val">' + esc(rec.value) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.value) + '">Copy</button></div></div>' +
+                '<div class="pro-kv-row"><span class="pro-kv-key">Priority</span><div class="pro-kv-val"><code class="pro-dns-val">' + esc(isMx ? rec.priority : 'Not required (leave blank)') + '</code></div></div>' +
+                '<div class="pro-kv-row"><span class="pro-kv-key">TTL</span><div class="pro-kv-val"><code class="pro-dns-val">Auto (or 3600 / 1 hour)</code></div></div>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+
+          var providerWalkthrough = '<details class="pro-dns-howto-fold" open>' +
+            '<summary>Step-by-step instructions (Cloudflare, Namecheap, GoDaddy &amp; troubleshooting)</summary>' +
+            '<div class="pro-howto-grid">' +
+              '<div class="pro-howto-box">' +
+                '<strong>Cloudflare</strong>' +
+                '<ol>' +
+                  '<li>Sign in at dash.cloudflare.com and click <strong>' + esc(dName) + '</strong>.</li>' +
+                  '<li>Go to <strong>DNS → Records</strong> and click <strong>+ Add record</strong>.</li>' +
+                  '<li>Paste Type, Name, and Content from the card(s) above.</li>' +
+                  '<li>Leave TTL on <strong>Auto</strong> (Proxy is auto DNS only for TXT/MX) and click <strong>Save</strong>.</li>' +
+                '</ol>' +
+              '</div>' +
+              '<div class="pro-howto-box">' +
+                '<strong>Namecheap</strong>' +
+                '<ol>' +
+                  '<li>Open <strong>Domain List</strong> and click <strong>Manage</strong> next to <strong>' + esc(dName) + '</strong>.</li>' +
+                  '<li>Open the <strong>Advanced DNS</strong> tab and click <strong>Add New Record</strong>.</li>' +
+                  '<li>Enter Type, Host (use short name above), and Value.</li>' +
+                  '<li>Set TTL to <strong>Automatic</strong> and click the green checkmark to save.</li>' +
+                '</ol>' +
+              '</div>' +
+              '<div class="pro-howto-box">' +
+                '<strong>GoDaddy / Other</strong>' +
+                '<ol>' +
+                  '<li>Open <strong>My Products → DNS</strong> for <strong>' + esc(dName) + '</strong>.</li>' +
+                  '<li>Click <strong>Add New Record</strong> and choose the exact Type above.</li>' +
+                  '<li>Paste Name and Value (Priority only for MX), then leave TTL as default.</li>' +
+                  '<li>Click <strong>Save</strong> and wait 5 to 15 minutes before verifying.</li>' +
+                '</ol>' +
+              '</div>' +
+            '</div>' +
+            '<div class="pro-howto-tips">' +
+              '<strong>Still showing Pending?</strong> ' +
+              'Do not wrap the value in extra quotes (<code>"</code>) or add trailing spaces. Make sure Host did not duplicate your domain (avoid <code>_coveset-verify.' + esc(dName) + '.' + esc(dName) + '</code>). DNS changes usually propagate in 5 to 15 minutes (sometimes up to 1 hour), then click <strong>Verify DNS</strong> again.' +
+            '</div>' +
+          '</details>';
+
+          return '<div class="pro-pending-guides">' + cards + providerWalkthrough + '</div>';
+        };
+
         var pendingRows = rowsData.filter(function (r) { return !r.ok; });
         var verifiedRows = rowsData.filter(function (r) { return r.ok; });
 
         var pendingTableHtml = pendingRows.length > 0
-          ? '<div class="pro-dns-table-wrap">' +
-              '<table class="pro-dns-table">' +
-                '<thead><tr><th>Type</th><th>Name / Host</th><th>Value / Target</th><th>Priority</th><th>Status</th></tr></thead>' +
-                '<tbody>' + renderRows(pendingRows) + '</tbody>' +
-              '</table>' +
-            '</div>'
+          ? renderPendingGuide(pendingRows, domName)
           : '<div class="pro-dns-all-ok">All 4 DNS records are verified.</div>';
 
         var verifiedFoldHtml = verifiedRows.length > 0

@@ -11910,3 +11910,165 @@ html[data-theme="dark"] .pro-dns-all-ok {
   color: var(--mf-ink, #171717);
   font-weight: 500;
 }
+
+/* v5.79: Detailed beginner-friendly guide for Pending DNS records */
+.pro-pending-guides {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.pro-pending-guide-card {
+  border: 1px solid var(--mf-line, #dcdcd8);
+  border-radius: 10px;
+  background: var(--mf-surface, #ffffff);
+  padding: 12px 14px;
+}
+
+.pro-pending-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--mf-ink, #171717);
+}
+
+.pro-pending-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--mf-button, #171717);
+  color: var(--mf-onbutton, #ffffff);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pro-pending-kv-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pro-kv-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.pro-kv-key {
+  color: var(--mf-muted, #696969);
+  font-weight: 600;
+}
+
+.pro-kv-val {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pro-kv-note {
+  color: var(--mf-muted, #696969);
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pro-dns-howto-fold {
+  border: 1px solid var(--mf-line, #dcdcd8);
+  border-radius: 10px;
+  background: var(--mf-surface, #ffffff);
+  padding: 10px 14px;
+}
+
+.pro-dns-howto-fold summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--mf-ink, #171717);
+  user-select: none;
+  list-style: none;
+}
+
+.pro-dns-howto-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.pro-dns-howto-fold summary::before {
+  content: "▸ ";
+}
+
+.pro-dns-howto-fold[open] summary::before {
+  content: "▾ ";
+}
+
+.pro-howto-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.pro-howto-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--mf-line, #dcdcd8);
+  background: var(--mf-side, #f1f1ef);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mf-muted, #696969);
+}
+
+.pro-howto-box strong {
+  color: var(--mf-ink, #171717);
+}
+
+.pro-howto-box ol {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
+.pro-howto-box li {
+  margin-bottom: 4px;
+}
+
+.pro-howto-tips {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px dashed var(--mf-line-strong, #c2c2bc);
+  background: var(--mf-side, #f1f1ef);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mf-muted, #696969);
+}
+
+.pro-howto-tips strong {
+  color: var(--mf-ink, #171717);
+}
+
+.pro-howto-tips code {
+  color: var(--mf-ink, #171717);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+}
+
+@media (max-width: 820px) {
+  .pro-howto-grid {
+    grid-template-columns: 1fr;
+  }
+  .pro-kv-row {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+}
