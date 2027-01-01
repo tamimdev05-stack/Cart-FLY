@@ -1418,9 +1418,6 @@ function setupEventHandlers() {
       const to = composeToInput.value.trim();
       const cc = composeCcInput ? composeCcInput.value.trim() : '';
       const bcc = composeBccInput ? composeBccInput.value.trim() : '';
-      const fromAddress = (window.CovesetProTools && typeof window.CovesetProTools.getSelectedFrom === 'function')
-        ? window.CovesetProTools.getSelectedFrom()
-        : '';
       const subject = composeSubjectInput.value.trim();
       syncComposeHiddenTextarea();
       const text = getComposePlainText();
@@ -1449,7 +1446,6 @@ function setupEventHandlers() {
           fd.append('to', to);
           if (cc) fd.append('cc', cc);
           if (bcc) fd.append('bcc', bcc);
-          if (fromAddress) fd.append('fromAddress', fromAddress);
           fd.append('subject', subject);
           fd.append('text', text);
           if (html) fd.append('html', html);
@@ -1465,7 +1461,7 @@ function setupEventHandlers() {
             method: 'POST',
             credentials: 'same-origin',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ to, cc, bcc, fromAddress, subject, text, html })
+            body: JSON.stringify({ to, cc, bcc, subject, text, html })
           });
         }
 
@@ -1702,7 +1698,7 @@ function renderActiveSession() {
   if (settingsPlanBadge && settingsPlanDesc) {
     settingsPlanBadge.textContent = isBiz ? 'Coveset Business' : (isPro ? 'Coveset Pro' : 'Free');
     settingsPlanDesc.textContent = isBiz
-      ? '25 MB attachments, 50 aliases, 3 custom domains, custom signature, 1-year retention.'
+      ? '25 MB attachments, 50 aliases, 100 scheduled sends, custom signature, 1-year retention.'
       : (isPro
         ? '15 MB attachments, 10 aliases, custom signature, 1-year retention, priority support.'
         : '5 MB attachments, 60-day rolling retention, up to 3 saved accounts.');
@@ -1740,7 +1736,7 @@ function renderActiveSession() {
     if (sidebarProTitle) sidebarProTitle.textContent = isBiz ? 'Coveset Business' : 'Coveset Pro';
     sidebarProPrice.textContent = isBiz ? 'Ultimate' : (isPro ? 'Active' : '$5/mo');
     sidebarProSub.textContent = isBiz
-      ? '25 MB files · 3 domains · 50 aliases'
+      ? '25 MB files · 50 aliases · 100 scheduled'
       : (isPro
         ? '15 MB files · 1-year history enabled'
         : '15 MB files · 1-year history · Priority support');
@@ -1755,9 +1751,6 @@ function renderActiveSession() {
 
   // Workspace View
   const shouldOpenSettings = /\/settings\/?$/i.test(location.pathname || '');
-  if (window.CovesetProTools && typeof window.CovesetProTools.loadCustomDomains === 'function') {
-    window.CovesetProTools.loadCustomDomains();
-  }
   const settingsViewEl = document.getElementById('settingsView');
   if (mandatoryAuthView) mandatoryAuthView.classList.add('hidden');
   if (shouldOpenSettings && settingsViewEl) {

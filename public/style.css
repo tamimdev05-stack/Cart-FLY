@@ -11718,6 +11718,10 @@ html[data-theme="dark"] .pro-tool-chip.is-err {
   border-color: rgba(212, 168, 56, 0.55) !important;
 }
 
+.settings-content-inner:has(#settingsPanelProTools.active) {
+  max-width: 900px !important;
+}
+
 /* v5.76: Clear Step-by-Step DNS Table & Copy Controls */
 .pro-dns-steps {
   margin: 12px 0 10px;

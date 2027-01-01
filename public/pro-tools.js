@@ -1,9 +1,8 @@
 /* =====================================================================
- * Coveset Pro Tools (v5.74)
- * 1. Hide-My-Email Aliases (Pro & Business)
- * 2. Custom Email Signature (Pro & Business)
- * 3. Scheduled Send / Send Later (All plans via D1 + 5-min Cron)
- * 4. Custom Domains (Business $15/mo with DNS-over-HTTPS verification)
+ * Coveset Pro Tools (v5.81)
+ * 1. Hide-My-Email Aliases (Pro: 10, Business/Ultimate: 50)
+ * 2. Custom Email Signature (Pro & Business/Ultimate)
+ * 3. Scheduled Send / Send Later (Free: 5, Pro: 50, Business: 100)
  * ===================================================================== */
 (function () {
   'use strict';
@@ -48,7 +47,7 @@
       var limit = Number(data.limit || 0);
       var aliases = Array.isArray(data.aliases) ? data.aliases : [];
       var unlocked = (data.plan === 'pro' || data.plan === 'business') && limit > 0;
-      if (quotaEl) quotaEl.textContent = unlocked ? (aliases.length + ' / ' + limit) : 'Pro / Business';
+      if (quotaEl) quotaEl.textContent = unlocked ? (aliases.length + ' / ' + limit) : 'Pro / Ultimate';
       if (lockEl) lockEl.classList.toggle('hidden', unlocked);
       if (formEl) formEl.classList.toggle('hidden', !unlocked);
       if (!unlocked) {
@@ -94,7 +93,7 @@
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok || !data.success) return;
       var allowed = Boolean(data.allowed);
-      if (badgeEl) badgeEl.textContent = allowed ? 'Unlocked' : 'Pro / Business';
+      if (badgeEl) badgeEl.textContent = allowed ? 'Unlocked' : 'Pro / Ultimate';
       if (lockEl) lockEl.classList.toggle('hidden', allowed);
       formEl.classList.toggle('hidden', !allowed);
       if (enEl) enEl.checked = Boolean(data.signature && data.signature.enabled);
@@ -142,228 +141,10 @@
     }
   }
 
-  /* ---------------- 4. CUSTOM DOMAINS (BUSINESS) ---------------- */
-  async function loadCustomDomains() {
-    var listEl = document.getElementById('customDomainsList');
-    var lockEl = document.getElementById('customDomainsLockNote');
-    var formEl = document.getElementById('customDomainForm');
-    var quotaEl = document.getElementById('customDomainsQuotaBadge');
-    if (!listEl) return;
-    try {
-      var res = await fetch('/api/custom-domains', { credentials: 'same-origin', headers: apiHeaders() });
-      var data = await res.json().catch(function () { return {}; });
-      if (!res.ok || !data.success) throw new Error(data.error || 'Could not load domains');
-      var limit = Number(data.limit || 0);
-      var domains = Array.isArray(data.domains) ? data.domains : [];
-      var unlocked = data.plan === 'business' && limit > 0;
-      updateComposeFromSelector(unlocked ? domains : []);
-      if (quotaEl) quotaEl.textContent = unlocked ? (domains.length + ' / ' + limit) : 'Business ($15/mo)';
-      if (lockEl) lockEl.classList.toggle('hidden', unlocked);
-      if (formEl) formEl.classList.toggle('hidden', !unlocked);
-      if (!unlocked) {
-        listEl.innerHTML = '<div class="blocklist-empty">Connect your own brand domain (e.g. you@yourbrand.com) with TXT, MX, and SPF verification on Coveset Business.</div>';
-        return;
-      }
-      if (domains.length === 0) {
-        listEl.innerHTML = '<div class="blocklist-empty">No custom domains connected yet.</div>';
-        return;
-      }
-      listEl.innerHTML = domains.map(function (d) {
-        var domName = String(d.domain || '');
-        var rowsData = [
-          {
-            type: 'TXT',
-            purpose: 'Ownership',
-            host: '_coveset-verify',
-            value: 'coveset-verify=' + String(d.verifyToken || ''),
-            priority: '-',
-            ok: Boolean(d.dnsTxtOk)
-          },
-          {
-            type: 'MX',
-            purpose: 'Incoming mail',
-            host: '@',
-            value: 'route1.mx.cloudflare.net',
-            priority: '41',
-            ok: Boolean(d.dnsMxOk)
-          },
-          {
-            type: 'MX',
-            purpose: 'Incoming backup',
-            host: '@',
-            value: 'route2.mx.cloudflare.net',
-            priority: '55',
-            ok: Boolean(d.dnsMxOk)
-          },
-          {
-            type: 'TXT',
-            purpose: 'SPF (sending)',
-            host: '@',
-            value: 'v=spf1 include:_spf.mx.cloudflare.net include:spf.brevo.com ~all',
-            priority: '-',
-            ok: Boolean(d.dnsSpfOk)
-          }
-        ];
-
-        var renderRows = function (list) {
-          return list.map(function (rec) {
-            return '<tr>' +
-              '<td><span class="pro-tool-chip is-muted">' + esc(rec.type) + '</span><div class="pro-dns-purpose">' + esc(rec.purpose) + '</div></td>' +
-              '<td class="pro-dns-host-col"><div class="pro-dns-cell"><code class="pro-dns-val pro-dns-val-nowrap">' + esc(rec.host) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.host) + '" title="Copy Host">Copy</button></div></td>' +
-              '<td><div class="pro-dns-cell"><code class="pro-dns-val">' + esc(rec.value) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.value) + '" title="Copy Value">Copy</button></div></td>' +
-              '<td class="pro-dns-prio">' + esc(rec.priority) + '</td>' +
-              '<td><span class="pro-tool-chip ' + (rec.ok ? 'is-ok' : 'is-muted') + '">' + (rec.ok ? 'Verified' : 'Pending') + '</span></td>' +
-            '</tr>';
-          }).join('');
-        };
-
-        var renderPendingGuide = function (list, dName) {
-          if (!list.length) return '';
-          var cards = list.map(function (rec, idx) {
-            var fullHost = rec.host === '@' ? dName : (rec.host + '.' + dName);
-            var isMx = rec.type === 'MX';
-            return '<div class="pro-pending-guide-card">' +
-              '<div class="pro-pending-guide-head">' +
-                '<span class="pro-pending-step-num">' + (idx + 1) + '</span>' +
-                '<strong>' + esc(rec.type) + ' Record: ' + esc(rec.purpose) + '</strong>' +
-                '<span class="pro-tool-chip is-muted">Pending</span>' +
-              '</div>' +
-              '<div class="pro-pending-kv-grid">' +
-                '<div class="pro-kv-row"><span class="pro-kv-key">Type</span><div class="pro-kv-val"><code class="pro-dns-val">' + esc(rec.type) + '</code></div></div>' +
-                '<div class="pro-kv-row"><span class="pro-kv-key">Name / Host</span><div class="pro-kv-val"><code class="pro-dns-val pro-dns-val-nowrap">' + esc(rec.host) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.host) + '">Copy</button>' + (rec.host !== '@' ? '<span class="pro-kv-note">or full: <code class="pro-dns-val">' + esc(fullHost) + '</code> <button type="button" class="pro-copy-mini" data-dns-copy="' + esc(fullHost) + '">Copy</button></span>' : '<span class="pro-kv-note">(means root domain ' + esc(dName) + ')</span>') + '</div></div>' +
-                '<div class="pro-kv-row"><span class="pro-kv-key">' + (isMx ? 'Mail server' : 'Content / Value') + '</span><div class="pro-kv-val"><code class="pro-dns-val">' + esc(rec.value) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.value) + '">Copy</button></div></div>' +
-                '<div class="pro-kv-row"><span class="pro-kv-key">Priority</span><div class="pro-kv-val"><code class="pro-dns-val">' + esc(isMx ? rec.priority : 'Not required (leave blank)') + '</code></div></div>' +
-                '<div class="pro-kv-row"><span class="pro-kv-key">TTL</span><div class="pro-kv-val"><code class="pro-dns-val">Auto (or 3600 / 1 hour)</code></div></div>' +
-              '</div>' +
-            '</div>';
-          }).join('');
-
-          var providerWalkthrough = '<details class="pro-dns-howto-fold" open>' +
-            '<summary>Step-by-step instructions (Cloudflare, Namecheap, GoDaddy &amp; troubleshooting)</summary>' +
-            '<div class="pro-howto-grid">' +
-              '<div class="pro-howto-box">' +
-                '<strong>Cloudflare</strong>' +
-                '<ol>' +
-                  '<li>Sign in at dash.cloudflare.com and click <strong>' + esc(dName) + '</strong>.</li>' +
-                  '<li>Go to <strong>DNS → Records</strong> and click <strong>+ Add record</strong>.</li>' +
-                  '<li>Paste Type, Name, and Content from the card(s) above.</li>' +
-                  '<li>Leave TTL on <strong>Auto</strong> (Proxy is auto DNS only for TXT/MX) and click <strong>Save</strong>.</li>' +
-                '</ol>' +
-              '</div>' +
-              '<div class="pro-howto-box">' +
-                '<strong>Namecheap</strong>' +
-                '<ol>' +
-                  '<li>Open <strong>Domain List</strong> and click <strong>Manage</strong> next to <strong>' + esc(dName) + '</strong>.</li>' +
-                  '<li>Open the <strong>Advanced DNS</strong> tab and click <strong>Add New Record</strong>.</li>' +
-                  '<li>Enter Type, Host (use short name above), and Value.</li>' +
-                  '<li>Set TTL to <strong>Automatic</strong> and click the green checkmark to save.</li>' +
-                '</ol>' +
-              '</div>' +
-              '<div class="pro-howto-box">' +
-                '<strong>GoDaddy / Other</strong>' +
-                '<ol>' +
-                  '<li>Open <strong>My Products → DNS</strong> for <strong>' + esc(dName) + '</strong>.</li>' +
-                  '<li>Click <strong>Add New Record</strong> and choose the exact Type above.</li>' +
-                  '<li>Paste Name and Value (Priority only for MX), then leave TTL as default.</li>' +
-                  '<li>Click <strong>Save</strong> and wait 5 to 15 minutes before verifying.</li>' +
-                '</ol>' +
-              '</div>' +
-            '</div>' +
-            '<div class="pro-howto-tips">' +
-              '<strong>Still showing Pending?</strong> ' +
-              'Do not wrap the value in extra quotes (<code>"</code>) or add trailing spaces. Make sure Host did not duplicate your domain (avoid <code>_coveset-verify.' + esc(dName) + '.' + esc(dName) + '</code>). DNS changes usually propagate in 5 to 15 minutes (sometimes up to 1 hour), then click <strong>Verify DNS</strong> again.' +
-            '</div>' +
-          '</details>';
-
-          return '<div class="pro-pending-guides">' + cards + providerWalkthrough + '</div>';
-        };
-
-        var pendingRows = rowsData.filter(function (r) { return !r.ok; });
-        var verifiedRows = rowsData.filter(function (r) { return r.ok; });
-
-        var pendingTableHtml = pendingRows.length > 0
-          ? renderPendingGuide(pendingRows, domName)
-          : '<div class="pro-dns-all-ok">All 4 DNS records are verified.</div>';
-
-        var verifiedFoldHtml = verifiedRows.length > 0
-          ? '<details class="pro-dns-verified-fold">' +
-              '<summary>Show ' + verifiedRows.length + ' verified record' + (verifiedRows.length > 1 ? 's' : '') + ' (' + verifiedRows.map(function (r) { return r.type; }).join(', ') + ')</summary>' +
-              '<div class="pro-dns-verified-chips">' +
-                verifiedRows.map(function (r) {
-                  return '<div class="pro-dns-verified-item">' +
-                    '<span class="pro-tool-chip is-muted">' + esc(r.type) + '</span>' +
-                    '<span class="pro-dns-verified-label">' + esc(r.purpose) + '</span>' +
-                    '<span class="pro-tool-chip is-ok">Verified</span>' +
-                  '</div>';
-                }).join('') +
-              '</div>' +
-            '</details>'
-          : '';
-
-        var usageGuideHtml = (d.status === 'active' || d.status === 'verified')
-          ? '<div class="pro-dns-usage-box">' +
-              '<div class="pro-dns-usage-title">How to use ' + esc(domName) + '</div>' +
-              '<div class="pro-dns-usage-grid">' +
-                '<div class="pro-dns-usage-item">' +
-                  '<strong>1. Receive emails here</strong>' +
-                  '<p>Any email sent to <code>*@' + esc(domName) + '</code> (like <code>hello@' + esc(domName) + '</code> or <code>support@' + esc(domName) + '</code>) routes into your inbox automatically with a <code>Via:</code> label (when Cloudflare Email Routing Catch-All points to Coveset).</p>' +
-                '</div>' +
-                '<div class="pro-dns-usage-item">' +
-                  '<strong>2. External domain forwarding</strong>' +
-                  '<p>If your domain is managed in another Cloudflare/registrar account, set its Email Routing Catch-All to forward to:</p>' +
-                  '<div class="pro-dns-cell" style="margin-top:4px;"><code class="pro-dns-val">' + esc((typeof currentAccount !== 'undefined' && currentAccount && currentAccount.address) || 'your@coveset.com') + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc((typeof currentAccount !== 'undefined' && currentAccount && currentAccount.address) || '') + '">Copy</button></div>' +
-                '</div>' +
-                '<div class="pro-dns-usage-item">' +
-                  '<strong>3. Reply &amp; send as @' + esc(domName) + '</strong>' +
-                  '<p>Open <strong>Compose</strong> to use the new <strong>From</strong> selector (e.g. <code>hello@' + esc(domName) + '</code>). Replies automatically come right back to this inbox.</p>' +
-                '</div>' +
-              '</div>' +
-            '</div>'
-          : '';
-
-        var nextHint = d.status === 'active'
-          ? 'All DNS checks passed! Follow the 3 usage cards above to receive and send mail with ' + domName + '.'
-          : (d.status === 'verified'
-            ? 'Ownership TXT is verified. Add the remaining pending MX/SPF records above, wait 5 to 15 minutes, then click Verify DNS.'
-            : 'Add the pending TXT Ownership record above (Host: _coveset-verify). Most DNS panels (Cloudflare, Namecheap, GoDaddy) add .' + domName + ' automatically. Wait 5 to 15 minutes, then click Verify DNS.');
-
-        return '<div class="pro-domain-card">' +
-          '<div class="pro-tool-row" style="border:0;padding:0;">' +
-            '<div class="pro-tool-row-main">' +
-              '<div class="pro-tool-addr-line">' +
-                '<strong>' + esc(domName) + '</strong>' +
-                '<span class="pro-tool-chip ' + (d.status === 'active' ? 'is-ok' : (d.status === 'verified' ? 'is-warn' : 'is-muted')) + '">' + esc(d.status) + '</span>' +
-                (verifiedRows.length > 0 ? '<span class="pro-tool-chip is-ok">' + verifiedRows.length + ' / 4 verified</span>' : '') +
-              '</div>' +
-            '</div>' +
-            '<div class="pro-tool-actions">' +
-              '<button type="button" class="settings-outline-btn settings-sm-btn" data-dom-verify="' + esc(d.id) + '">Verify DNS</button>' +
-              '<button type="button" class="settings-outline-btn settings-sm-btn pro-btn-del" data-dom-del="' + esc(d.id) + '">Remove</button>' +
-            '</div>' +
-          '</div>' +
-          (pendingRows.length > 0
-            ? '<ol class="pro-dns-steps">' +
-                '<li>Open DNS settings for <strong>' + esc(domName) + '</strong> (Cloudflare, Namecheap, GoDaddy, etc.).</li>' +
-                '<li>Add the pending record' + (pendingRows.length > 1 ? 's' : '') + ' below using each <strong>Copy</strong> button (keep Cloudflare Proxy set to <strong>DNS only</strong>).</li>' +
-                '<li>Wait 5 to 15 minutes for DNS propagation, then click <strong>Verify DNS</strong>.</li>' +
-              '</ol>'
-            : '') +
-          pendingTableHtml +
-          verifiedFoldHtml +
-          usageGuideHtml +
-          '<p class="pro-dns-hint">' + esc(nextHint) + '</p>' +
-        '</div>';
-      }).join('');
-    } catch (e) {
-      listEl.innerHTML = '<div class="blocklist-empty">Failed to load custom domains.</div>';
-    }
-  }
-
   function loadAll() {
     loadAliases();
     loadSignature();
     loadScheduled();
-    loadCustomDomains();
   }
 
   /* ---------------- EVENT BINDINGS ---------------- */
@@ -377,8 +158,7 @@
         if (btn) btn.disabled = true;
         try {
           var res = await fetch('/api/aliases', {
-            method: 'POST',
-            credentials: 'same-origin',
+            method: 'POST', credentials: 'same-origin',
             headers: apiHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ label: lblInput ? lblInput.value.trim() : '' })
           });
@@ -485,77 +265,6 @@
       });
     }
 
-    var domForm = document.getElementById('customDomainForm');
-    if (domForm) {
-      domForm.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        var inp = document.getElementById('customDomainInput');
-        var btn = document.getElementById('btnAddCustomDomain');
-        if (btn) btn.disabled = true;
-        try {
-          var res = await fetch('/api/custom-domains', {
-            method: 'POST', credentials: 'same-origin',
-            headers: apiHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ domain: inp ? inp.value.trim() : '' })
-          });
-          var d = await res.json().catch(function () { return {}; });
-          if (!res.ok || !d.success) throw new Error(d.error || 'Could not add domain');
-          if (inp) inp.value = '';
-          toast('Domain added. Add DNS records and click Verify DNS.');
-          loadCustomDomains();
-        } catch (err) {
-          toast(err.message);
-        } finally {
-          if (btn) btn.disabled = false;
-        }
-      });
-    }
-
-    var domList = document.getElementById('customDomainsList');
-    if (domList) {
-      domList.addEventListener('click', async function (e) {
-        var copyDnsBtn = e.target.closest('[data-dns-copy]');
-        if (copyDnsBtn) {
-          try {
-            await navigator.clipboard.writeText(copyDnsBtn.dataset.dnsCopy);
-            var orig = copyDnsBtn.textContent;
-            copyDnsBtn.textContent = 'Copied';
-            setTimeout(function () { copyDnsBtn.textContent = orig; }, 1200);
-            toast('Copied DNS value');
-          } catch (err) {
-            toast('Copy failed');
-          }
-          return;
-        }
-        var verBtn = e.target.closest('[data-dom-verify]');
-        if (verBtn) {
-          verBtn.disabled = true;
-          verBtn.textContent = 'Checking...';
-          var res = await fetch('/api/custom-domains/' + encodeURIComponent(verBtn.dataset.domVerify) + '/verify', {
-            method: 'POST', credentials: 'same-origin', headers: apiHeaders()
-          });
-          var d = await res.json().catch(function () { return {}; });
-          if (res.ok && d.success) {
-            toast('DNS status: ' + d.status + (d.dnsTxtOk ? ' (TXT verified)' : ' (TXT pending)'));
-            loadCustomDomains();
-          } else {
-            toast(d.error || 'Verification failed');
-            verBtn.disabled = false;
-            verBtn.textContent = 'Verify DNS';
-          }
-          return;
-        }
-        var delBtn = e.target.closest('[data-dom-del]');
-        if (delBtn) {
-          var res2 = await fetch('/api/custom-domains/' + encodeURIComponent(delBtn.dataset.domDel), {
-            method: 'DELETE', credentials: 'same-origin', headers: apiHeaders()
-          });
-          if (res2.ok) { toast('Domain removed'); loadCustomDomains(); }
-          else toast('Remove failed');
-        }
-      });
-    }
-
     /* Compose Schedule Send Bar */
     var toggleBtn = document.getElementById('composeScheduleToggleBtn');
     var bar = document.getElementById('composeScheduleBar');
@@ -633,7 +342,6 @@
           if (!res.ok || !d.success) throw new Error(d.error || 'Could not schedule email');
           if (bar) bar.classList.add('hidden');
           toast('Scheduled for ' + formatDateTime(sendAtMs));
-          var closeBtn = document.getElementById('composeCancelBtn');
           if (typeof activeDraftId !== 'undefined' && activeDraftId && typeof deleteDraftById === 'function') {
             var oldId = activeDraftId;
             activeDraftId = null;
@@ -656,43 +364,7 @@
     }
   }
 
-  function updateComposeFromSelector(domains) {
-    var row = document.getElementById('composeCustomFromField');
-    var sel = document.getElementById('composeFromDomainSelect');
-    var localInp = document.getElementById('composeFromLocalInput');
-    if (!row || !sel) return;
-    var activeDomains = (domains || []).filter(function (d) { return d && (d.status === 'active' || d.status === 'verified'); });
-    var primary = (typeof currentAccount !== 'undefined' && currentAccount && currentAccount.address) ? currentAccount.address : '';
-    if (!primary || activeDomains.length === 0) {
-      row.classList.add('hidden');
-      sel.innerHTML = '';
-      if (localInp) localInp.classList.add('hidden');
-      return;
-    }
-    var opts = '<option value="primary">' + esc(primary) + '</option>' +
-      activeDomains.map(function (d) { return '<option value="' + esc(d.domain) + '">@' + esc(d.domain) + '</option>'; }).join('');
-    sel.innerHTML = opts;
-    row.classList.remove('hidden');
-    if (localInp) localInp.classList.toggle('hidden', sel.value === 'primary');
-    if (!sel.dataset.boundFrom) {
-      sel.dataset.boundFrom = '1';
-      sel.addEventListener('change', function () {
-        if (localInp) localInp.classList.toggle('hidden', sel.value === 'primary');
-      });
-    }
-  }
-
-  function getSelectedFrom() {
-    var row = document.getElementById('composeCustomFromField');
-    var sel = document.getElementById('composeFromDomainSelect');
-    var localInp = document.getElementById('composeFromLocalInput');
-    if (!row || row.classList.contains('hidden') || !sel || sel.value === 'primary') return '';
-    var dom = String(sel.value || '').trim().toLowerCase();
-    var local = String((localInp && localInp.value) || 'hello').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'hello';
-    return dom ? (local + '@' + dom) : '';
-  }
-
-  window.CovesetProTools = { loadAll: loadAll, loadAliases: loadAliases, loadSignature: loadSignature, loadScheduled: loadScheduled, loadCustomDomains: loadCustomDomains, getSelectedFrom: getSelectedFrom };
+  window.CovesetProTools = { loadAll: loadAll, loadAliases: loadAliases, loadSignature: loadSignature, loadScheduled: loadScheduled };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bindEvents);

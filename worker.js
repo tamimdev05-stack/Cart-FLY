@@ -439,21 +439,6 @@ async function ensureProToolsTables(env) {
         sent_at TEXT
       )
     `).run();
-    await env.MAIL_DB.prepare(`
-      CREATE TABLE IF NOT EXISTS custom_domains (
-        id TEXT PRIMARY KEY,
-        user_email TEXT NOT NULL,
-        domain TEXT NOT NULL UNIQUE,
-        verify_token TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        dns_txt_ok INTEGER NOT NULL DEFAULT 0,
-        dns_mx_ok INTEGER NOT NULL DEFAULT 0,
-        dns_spf_ok INTEGER NOT NULL DEFAULT 0,
-        last_checked_at INTEGER,
-        verified_at TEXT,
-        created_at TEXT NOT NULL
-      )
-    `).run();
     return true;
   } catch (e) {
     return false;
@@ -466,10 +451,10 @@ function buildBillingSummary(row) {
   const activePaid = Boolean(PADDLE_ACTIVE_STATUSES.has(status) && (rawPlan === 'pro' || rawPlan === 'business'));
   const plan = activePaid ? rawPlan : 'free';
   const limits = plan === 'business'
-    ? { maxAttachmentBytes: BUSINESS_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null, maxAliases: 50, maxScheduled: 100, customSignature: true, maxCustomDomains: 3 }
+    ? { maxAttachmentBytes: BUSINESS_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null, maxAliases: 50, maxScheduled: 100, customSignature: true }
     : (plan === 'pro'
-      ? { maxAttachmentBytes: PRO_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null, maxAliases: 10, maxScheduled: 50, customSignature: true, maxCustomDomains: 0 }
-      : { maxAttachmentBytes: MAX_EMAIL_ATTACHMENT_BYTES, retentionDays: 60, maxSavedAccounts: 3, maxAliases: 0, maxScheduled: 5, customSignature: false, maxCustomDomains: 0 });
+      ? { maxAttachmentBytes: PRO_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null, maxAliases: 10, maxScheduled: 50, customSignature: true }
+      : { maxAttachmentBytes: MAX_EMAIL_ATTACHMENT_BYTES, retentionDays: 60, maxSavedAccounts: 3, maxAliases: 0, maxScheduled: 5, customSignature: false });
   return {
     plan,
     status: activePaid ? status : (row ? status : 'free'),
@@ -521,43 +506,6 @@ function randomShortToken(len = 4) {
   return out;
 }
 
-function isValidCustomDomain(raw) {
-  const d = String(raw || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/\.$/, '');
-  if (!d || d.length > 253) return '';
-  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d)) return '';
-  if (ALLOWED_DOMAINS.includes(d) || d.endsWith('.coveset.com') || d.endsWith('.mailflux.online') || d.endsWith('.freelancingaid.online')) return '';
-  return d;
-}
-
-async function queryDohRecords(name, type) {
-  try {
-    const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`, {
-      headers: { Accept: 'application/dns-json' }
-    });
-    if (!res.ok) return [];
-    const data = await res.json().catch(() => ({}));
-    return Array.isArray(data.Answer) ? data.Answer : [];
-  } catch (e) {
-    return [];
-  }
-}
-
-async function verifyCustomDomainDns(domain, verifyToken) {
-  const [txtVerify, mxAns, txtRoot] = await Promise.all([
-    queryDohRecords(`_coveset-verify.${domain}`, 'TXT'),
-    queryDohRecords(domain, 'MX'),
-    queryDohRecords(domain, 'TXT')
-  ]);
-  const expected = `coveset-verify=${verifyToken}`;
-  const dnsTxtOk = txtVerify.some(r => String(r.data || '').replace(/"/g, '').includes(expected));
-  const dnsMxOk = mxAns.some(r => /mx\.cloudflare\.net|coveset\.com/i.test(String(r.data || '')));
-  const dnsSpfOk = txtRoot.some(r => {
-    const val = String(r.data || '').replace(/"/g, '').toLowerCase();
-    return val.includes('v=spf1') && (val.includes('mx.cloudflare.net') || val.includes('brevo') || val.includes('coveset.com'));
-  });
-  return { dnsTxtOk, dnsMxOk, dnsSpfOk };
-}
-
 async function deleteScheduledAttachmentsR2(env, schedId) {
   if (!env.MAIL_R2 || !schedId) return;
   try {
@@ -568,35 +516,11 @@ async function deleteScheduledAttachmentsR2(env, schedId) {
   } catch (e) {}
 }
 
-async function resolveAuthorizedFromAddress(env, accountAddr, requestedFrom) {
-  const cleanReq = String(requestedFrom || '').trim().toLowerCase();
-  if (!cleanReq || cleanReq === accountAddr) return { ok: true, address: accountAddr };
-  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}$/i.test(cleanReq)) {
-    return { ok: false, error: 'Invalid From email address.' };
-  }
-  const dom = cleanReq.split('@')[1];
-  const billing = await getAccountBilling(env, accountAddr);
-  if (billing.plan !== 'business' || !env.MAIL_DB) {
-    return { ok: false, error: 'Sending from a custom domain requires Coveset Business.' };
-  }
-  await ensureProToolsTables(env);
-  const row = await env.MAIL_DB.prepare(
-    "SELECT id FROM custom_domains WHERE user_email = ? AND domain = ? AND status IN ('verified', 'active') LIMIT 1"
-  ).bind(accountAddr, dom).first();
-  if (!row) {
-    return { ok: false, error: `Domain "${dom}" is not verified on your account.` };
-  }
-  return { ok: true, address: cleanReq };
-}
-
 async function deliverOutboundEmail(env, senderAddress, params, ctx) {
-  const { parsedTo, parsedCc, parsedBcc, subject, text, html, outgoingAttachments, fromAddress = '', clientIp = 'cron', clientCountry = 'unknown' } = params;
+  const { parsedTo, parsedCc, parsedBcc, subject, text, html, outgoingAttachments, clientIp = 'cron', clientCountry = 'unknown' } = params;
   const senderBilling = await getAccountBilling(env, senderAddress);
   const paidSender = isPaidPlan(senderBilling.plan);
-
-  const effectiveFrom = (fromAddress && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}$/i.test(fromAddress))
-    ? String(fromAddress).trim().toLowerCase()
-    : senderAddress;
+  const effectiveFrom = senderAddress;
 
   const cleanSubject = (typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 200) : '(No Subject)';
   const cleanText = typeof text === 'string' ? text.slice(0, 50000) : '';
@@ -2321,9 +2245,8 @@ export default {
         timestamp
       };
 
-      // 1. Identify all recipient mailboxes for this email (To, CC, BCC, Envelope, Forwarded headers, Plus-Addressing, Aliases, Custom Domains)
+      // 1. Identify all recipient mailboxes for this email (To, CC, BCC, Envelope, Forwarded headers, Plus-Addressing, Aliases)
       const targetRecipients = new Set();
-      const customDomainCandidates = [];
       const addRecipientCandidate = (addr) => {
         const cl = extractCleanEmail(addr);
         if (!cl) return;
@@ -2335,8 +2258,6 @@ export default {
             const baseLocal = localPart.split('+')[0];
             if (baseLocal) targetRecipients.add(`${baseLocal}@${domainPart}`);
           }
-        } else if (cl.includes('@')) {
-          customDomainCandidates.push(cl);
         }
       };
 
@@ -2350,32 +2271,14 @@ export default {
         const hdrVal = message.headers.get(hdrName);
         if (hdrVal) {
           extractAllDomainEmails(hdrVal).forEach(addRecipientCandidate);
-          const customMatches = hdrVal.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}/g) || [];
-          customMatches.forEach(e => addRecipientCandidate(e));
         }
       }
 
-      // 2. Verify recipient accounts exist (supports Hide-My-Email aliases & verified Business custom domains)
+      // 2. Verify recipient accounts exist (supports Hide-My-Email aliases)
       const validRecipients = [];
       const aliasViaMap = new Map();
       const seenOwnerSet = new Set();
       const resolvedCandidates = [];
-
-      if (env.MAIL_DB && customDomainCandidates.length > 0) {
-        try {
-          await ensureProToolsTables(env);
-          const uniqueCustomDoms = Array.from(new Set(customDomainCandidates.map(e => e.split('@')[1]).filter(Boolean))).slice(0, 10);
-          for (const cDom of uniqueCustomDoms) {
-            const dRow = await env.MAIL_DB.prepare(
-              "SELECT user_email FROM custom_domains WHERE domain = ? AND status IN ('verified', 'active') LIMIT 1"
-            ).bind(cDom).first();
-            if (dRow && dRow.user_email) {
-              const matchedAddr = customDomainCandidates.find(e => e.endsWith(`@${cDom}`)) || cDom;
-              resolvedCandidates.push({ owner: String(dRow.user_email).toLowerCase(), viaAlias: matchedAddr });
-            }
-          }
-        } catch (cdErr) {}
-      }
 
       for (const rcpt of targetRecipients) {
         resolvedCandidates.push({ owner: rcpt, viaAlias: null });
@@ -3790,7 +3693,6 @@ export default {
         let to = '';
         let cc = '';
         let bcc = '';
-        let fromAddress = '';
         let subject = '';
         let text = '';
         let html = '';
@@ -3812,7 +3714,6 @@ export default {
           subject = String(formData.get('subject') || '');
           text = String(formData.get('text') || '');
           html = String(formData.get('html') || '');
-          fromAddress = String(formData.get('fromAddress') || '');
           const rawFiles = formData.getAll('attachments');
           let totalBytes = 0;
           for (const entry of rawFiles) {
@@ -3852,7 +3753,6 @@ export default {
           to = body.to;
           cc = body.cc || '';
           bcc = body.bcc || '';
-          fromAddress = body.fromAddress || '';
           subject = body.subject;
           text = body.text;
           html = body.html;
@@ -3943,12 +3843,7 @@ export default {
           }
         }
 
-        const authFrom = await resolveAuthorizedFromAddress(env, authenticatedAddress, fromAddress);
-        if (!authFrom.ok) {
-          return jsonResponse({ success: false, error: authFrom.error }, 403);
-        }
-
-        console.log('Outbound email request', { from: authFrom.address, account: authenticatedAddress, to: parsedTo.valid, ccCount: parsedCc.valid.length, bccCount: parsedBcc.valid.length, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
+        console.log('Outbound email request', { from: authenticatedAddress, to: parsedTo.valid, ccCount: parsedCc.valid.length, bccCount: parsedBcc.valid.length, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
 
         const delivered = await deliverOutboundEmail(env, authenticatedAddress, {
           parsedTo,
@@ -3957,7 +3852,6 @@ export default {
           subject,
           text,
           html,
-          fromAddress: authFrom.address,
           outgoingAttachments,
           clientIp,
           clientCountry
@@ -4276,118 +4170,7 @@ export default {
         return jsonResponse({ success: true, canceled: true });
       }
 
-      // 7E. Custom Domains (Business $15/mo plan, DNS-over-HTTPS verification)
-      if (pathname === '/custom-domains' && method === 'GET') {
-        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
-        await ensureProToolsTables(env);
-        const billing = await getAccountBilling(env, authenticatedAddress);
-        const limit = (billing.limits && billing.limits.maxCustomDomains) || 0;
-        let domains = [];
-        if (env.MAIL_DB) {
-          const res = await env.MAIL_DB.prepare(
-            'SELECT id, domain, verify_token, status, dns_txt_ok, dns_mx_ok, dns_spf_ok, last_checked_at, verified_at, created_at FROM custom_domains WHERE user_email = ? ORDER BY created_at DESC'
-          ).bind(authenticatedAddress).all();
-          domains = (res?.results || []).map(r => ({
-            id: r.id,
-            domain: r.domain,
-            verifyToken: r.verify_token,
-            status: r.status,
-            dnsTxtOk: Boolean(r.dns_txt_ok),
-            dnsMxOk: Boolean(r.dns_mx_ok),
-            dnsSpfOk: Boolean(r.dns_spf_ok),
-            lastCheckedAt: r.last_checked_at ? Number(r.last_checked_at) : null,
-            verifiedAt: r.verified_at || null,
-            createdAt: r.created_at,
-            records: [
-              { type: 'TXT', host: `_coveset-verify.${r.domain}`, value: `coveset-verify=${r.verify_token}` },
-              { type: 'MX', host: '@', value: 'route1.mx.cloudflare.net (priority 41)' },
-              { type: 'MX', host: '@', value: 'route2.mx.cloudflare.net (priority 55)' },
-              { type: 'TXT', host: '@', value: 'v=spf1 include:_spf.mx.cloudflare.net include:spf.brevo.com ~all' }
-            ]
-          }));
-        }
-        return jsonResponse({ success: true, domains, limit, plan: billing.plan });
-      }
-
-      if (pathname === '/custom-domains' && method === 'POST') {
-        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
-        await ensureProToolsTables(env);
-        const billing = await getAccountBilling(env, authenticatedAddress);
-        const limit = (billing.limits && billing.limits.maxCustomDomains) || 0;
-        if (billing.plan !== 'business' || limit <= 0) {
-          return jsonResponse({ success: false, error: 'Custom domains require the Coveset Business ($15/mo) plan.' }, 403);
-        }
-        const cntRow = await env.MAIL_DB.prepare('SELECT COUNT(*) AS cnt FROM custom_domains WHERE user_email = ?').bind(authenticatedAddress).first();
-        if (Number(cntRow?.cnt || 0) >= limit) {
-          return jsonResponse({ success: false, error: `Custom domain limit reached (${limit}) on Business plan.` }, 400);
-        }
-        let body = {};
-        try { body = await request.json(); } catch (e) { return jsonResponse({ success: false, error: 'Invalid JSON request.' }, 400); }
-        const domain = isValidCustomDomain(body.domain);
-        if (!domain) return jsonResponse({ success: false, error: 'Please enter a valid bare domain (e.g. yourbrand.com).' }, 400);
-        const exists = await env.MAIL_DB.prepare('SELECT id FROM custom_domains WHERE domain = ? LIMIT 1').bind(domain).first();
-        if (exists) return jsonResponse({ success: false, error: 'This domain is already registered on Coveset.' }, 409);
-        const id = `dom_${Date.now()}_${randomShortToken(6)}`;
-        const verifyToken = `cv_${randomShortToken(8)}${randomShortToken(8)}`;
-        const nowIso = new Date().toISOString();
-        await env.MAIL_DB.prepare(
-          'INSERT INTO custom_domains (id, user_email, domain, verify_token, status, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-        ).bind(id, authenticatedAddress, domain, verifyToken, 'pending', nowIso).run();
-        return jsonResponse({
-          success: true,
-          domain: {
-            id, domain, verifyToken, status: 'pending', dnsTxtOk: false, dnsMxOk: false, dnsSpfOk: false, createdAt: nowIso,
-            records: [
-              { type: 'TXT', host: `_coveset-verify.${domain}`, value: `coveset-verify=${verifyToken}` },
-              { type: 'MX', host: '@', value: 'route1.mx.cloudflare.net (priority 41)' },
-              { type: 'MX', host: '@', value: 'route2.mx.cloudflare.net (priority 55)' },
-              { type: 'TXT', host: '@', value: 'v=spf1 include:_spf.mx.cloudflare.net include:spf.brevo.com ~all' }
-            ]
-          }
-        });
-      }
-
-      const domVerifyMatch = pathname.match(/^\/custom-domains\/([^/?]+)\/verify$/);
-      if (domVerifyMatch && method === 'POST') {
-        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
-        await ensureProToolsTables(env);
-        const domId = domVerifyMatch[1];
-        const row = await env.MAIL_DB.prepare('SELECT * FROM custom_domains WHERE id = ? LIMIT 1').bind(domId).first();
-        if (!row || String(row.user_email).toLowerCase() !== authenticatedAddress) {
-          return jsonResponse({ success: false, error: 'Domain not found.' }, 404);
-        }
-        const check = await verifyCustomDomainDns(row.domain, row.verify_token);
-        const nextStatus = (check.dnsTxtOk && check.dnsMxOk) ? 'active' : (check.dnsTxtOk ? 'verified' : 'pending');
-        const checkedAt = Date.now();
-        const verifiedAt = check.dnsTxtOk ? (row.verified_at || new Date(checkedAt).toISOString()) : null;
-        await env.MAIL_DB.prepare(
-          'UPDATE custom_domains SET status = ?, dns_txt_ok = ?, dns_mx_ok = ?, dns_spf_ok = ?, last_checked_at = ?, verified_at = ? WHERE id = ?'
-        ).bind(nextStatus, check.dnsTxtOk ? 1 : 0, check.dnsMxOk ? 1 : 0, check.dnsSpfOk ? 1 : 0, checkedAt, verifiedAt, domId).run();
-        return jsonResponse({
-          success: true,
-          status: nextStatus,
-          dnsTxtOk: check.dnsTxtOk,
-          dnsMxOk: check.dnsMxOk,
-          dnsSpfOk: check.dnsSpfOk,
-          lastCheckedAt: checkedAt,
-          verifiedAt
-        });
-      }
-
-      const domIdMatch = pathname.match(/^\/custom-domains\/([^/?]+)$/);
-      if (domIdMatch && method === 'DELETE') {
-        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
-        await ensureProToolsTables(env);
-        const domId = domIdMatch[1];
-        const row = await env.MAIL_DB.prepare('SELECT id, user_email FROM custom_domains WHERE id = ? LIMIT 1').bind(domId).first();
-        if (!row || String(row.user_email).toLowerCase() !== authenticatedAddress) {
-          return jsonResponse({ success: false, error: 'Domain not found.' }, 404);
-        }
-        await env.MAIL_DB.prepare('DELETE FROM custom_domains WHERE id = ? AND user_email = ?').bind(domId, authenticatedAddress).run();
-        return jsonResponse({ success: true, deleted: true });
-      }
-
-            // 8. Sent Messages (List)
+      // 8. Sent Messages (List)
       if (pathname === '/sent' && method === 'GET') {
         if (!authenticatedAddress) {
           return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);

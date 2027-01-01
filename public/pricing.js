@@ -93,9 +93,9 @@
         if (data && data.authenticated && data.account && data.account.address) {
           currentAccount = data.account;
           if (currentAccount.plan === 'business') {
-            if (btnUpgradeBiz) { btnUpgradeBiz.textContent = 'Business active'; btnUpgradeBiz.disabled = true; }
-            if (btnUpgrade) { btnUpgrade.textContent = 'Included in Business'; btnUpgrade.disabled = true; }
-            setStatus(bizStatusNote, 'Your mailbox ' + currentAccount.address + ' is on Coveset Business.', false);
+            if (btnUpgradeBiz) { btnUpgradeBiz.textContent = 'Ultimate active'; btnUpgradeBiz.disabled = true; }
+            if (btnUpgrade) { btnUpgrade.textContent = 'Included in Ultimate'; btnUpgrade.disabled = true; }
+            setStatus(bizStatusNote, 'Your mailbox ' + currentAccount.address + ' is on Coveset Business (Ultimate).', false);
           } else if (currentAccount.plan === 'pro' && btnUpgrade) {
             btnUpgrade.textContent = 'Pro plan active';
             btnUpgrade.disabled = true;
@@ -156,7 +156,7 @@
       var bizPriceId = BUSINESS_PRICE_IDS[selectedCycle] || BUSINESS_PRICE_IDS.monthly;
       if (bizPriceId) {
         if (!currentAccount || !currentAccount.address) {
-          setStatus(bizStatusNote, 'Please sign in first so Business links to your mailbox.', true);
+          setStatus(bizStatusNote, 'Please sign in first so Ultimate links to your mailbox.', true);
           window.setTimeout(function () { window.location.href = '/signin'; }, 900);
           return;
         }
@@ -176,8 +176,8 @@
         });
         return;
       }
-      setStatus(bizStatusNote, 'Business ($15/mo) onboarding is open via support@coveset.com while Paddle Business checkout activates.', false);
-      window.location.href = 'mailto:support@coveset.com?subject=Coveset%20Business%20Plan%20(%2415%2Fmo)';
+      setStatus(bizStatusNote, 'Business ($15/mo) activation is open via support@coveset.com while Paddle checkout activates.', false);
+      window.location.href = 'mailto:support@coveset.com?subject=Coveset%20Business%20Ultimate%20Plan%20(%2415%2Fmo)';
     });
   }
 

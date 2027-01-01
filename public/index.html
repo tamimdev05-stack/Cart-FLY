@@ -150,7 +150,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="/boot.js?v=5.58"></script>
-  <link rel="stylesheet" href="/style.css?v=5.80">
+  <link rel="stylesheet" href="/style.css?v=5.81">
   <link rel="stylesheet" href="/seasonal.css?v=5.72">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -991,7 +991,7 @@
             <div class="settings-tab-panel" id="settingsPanelProTools">
               <header class="settings-panel-header">
                 <h2>Pro Tools</h2>
-                <p>Manage Hide-My-Email aliases, your signature, scheduled messages, and custom domains.</p>
+                <p>Manage Hide-My-Email aliases, your signature, and scheduled messages.</p>
               </header>
 
               <!-- 1. Email Aliases -->
@@ -1056,27 +1056,6 @@
                   <span class="pro-tool-chip is-muted" id="scheduledQuotaBadge">0 / 5 pending</span>
                 </div>
                 <div id="scheduledList" class="pro-tool-list"><div class="blocklist-empty">No scheduled emails yet.</div></div>
-              </div>
-
-              <!-- 4. Custom Domains (Business) -->
-              <div class="settings-card">
-                <div class="settings-card-head pro-card-head-row">
-                  <div>
-                    <h3>Custom Domains (Business)</h3>
-                    <p>Verify ownership of your own domain (you@yourbrand.com) via DNS.</p>
-                  </div>
-                  <span class="pro-tool-chip is-muted" id="customDomainsQuotaBadge">Business ($15/mo)</span>
-                </div>
-                <div id="customDomainsLockNote" class="pro-lock-banner hidden">
-                  <span>Custom domain email is included in Coveset Business ($15/mo, up to 3 domains).</span>
-                  <a href="/pricing" class="settings-outline-btn settings-sm-btn" style="text-decoration:none;">Business plan</a>
-                </div>
-                <form id="customDomainForm" class="settings-inline-row hidden" novalidate>
-                  <input type="text" id="customDomainInput" class="settings-text-input settings-input-grow" placeholder="yourbrand.com" autocomplete="off" spellcheck="false" />
-                  <button type="submit" id="btnAddCustomDomain" class="settings-primary-btn">Add domain</button>
-                </form>
-                <div class="settings-divider"></div>
-                <div id="customDomainsList" class="pro-tool-list"><div class="blocklist-empty">Connect your brand domain on Business.</div></div>
               </div>
             </div>
 
@@ -1342,15 +1321,6 @@
 
       <div class="modal-content compose-modal-content">
         <form id="composeForm" class="compose-form">
-          <!-- From Field (Hidden unless Business user has a verified custom domain) -->
-          <div class="compose-field hidden" id="composeCustomFromField">
-            <label class="compose-label" for="composeFromDomainSelect">From</label>
-            <div class="compose-custom-from-row">
-              <input type="text" id="composeFromLocalInput" class="settings-text-input compose-from-local hidden" value="hello" placeholder="hello" autocomplete="off" spellcheck="false" />
-              <select id="composeFromDomainSelect" class="settings-text-input compose-from-select" aria-label="Send from address"></select>
-            </div>
-          </div>
-
           <!-- To Field (with hidden-by-default Cc / Bcc toggles) -->
           <div class="compose-field">
             <div class="compose-label-row">
@@ -1758,8 +1728,8 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.80"></script>
-  <script src="/pro-tools.js?v=5.80" defer></script>
+  <script src="/app.js?v=5.81"></script>
+  <script src="/pro-tools.js?v=5.81" defer></script>
   <script src="/seasonal.js?v=5.73" defer></script>
 </body>
 </html>
