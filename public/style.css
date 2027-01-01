@@ -11242,3 +11242,221 @@ html[data-theme="dark"] #emailFrame {
     font-size: 12px;
   }
 }
+
+/* =====================================================================
+ * v5.70: Smart Compact Desktop / Laptop Responsive Layout (min-width: 769px)
+ * Adapts automatically to smaller laptop widths & short scaled displays
+ * (e.g. 1366x768, 1280x720, 1536x864@125%, split-screen windows) without
+ * changing large desktop monitors or mobile (<= 768px).
+ * ===================================================================== */
+@media (min-width: 769px) {
+  .inbox-workspace.mf-workspace {
+    height: calc(100dvh - 68px) !important;
+    min-height: 0 !important;
+  }
+}
+
+/* Fluid sidebar width on compact/medium laptop screens */
+@media (min-width: 769px) and (max-width: 1366px) {
+  .inbox-workspace.mf-workspace {
+    grid-template-columns: clamp(276px, 24.5vw, 330px) minmax(0, 1fr) !important;
+  }
+  .inbox-sidebar.mf-sidebar {
+    width: clamp(276px, 24.5vw, 330px) !important;
+    min-width: 276px !important;
+    max-width: 330px !important;
+  }
+  .navbar.mf-top-nav {
+    padding: 0 18px !important;
+    gap: 14px !important;
+  }
+  .mf-nav-brand {
+    font-size: 21px !important;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1080px) {
+  .mf-nav-brand .mf-brand-caption {
+    display: none !important;
+  }
+  .nav-search-container {
+    max-width: 340px !important;
+  }
+}
+
+/* Short laptop / scaled display height (<= 760px viewport height) */
+@media (min-width: 769px) and (max-height: 760px) {
+  .navbar.mf-top-nav {
+    height: 54px !important;
+    padding: 0 18px !important;
+    gap: 14px !important;
+  }
+  .mf-nav-brand {
+    font-size: 20px !important;
+  }
+  .coveset-logo-nav {
+    width: 26px !important;
+    height: 26px !important;
+  }
+  .nav-search-bar {
+    height: 34px !important;
+    padding: 0 10px !important;
+  }
+  .nav-search-bar input {
+    font-size: 13px !important;
+  }
+  .mf-nav-pro-btn {
+    height: 30px !important;
+    padding: 0 11px !important;
+    font-size: 12px !important;
+  }
+  .mf-nav-theme-btn {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .profile-avatar-btn.mf-account-pill {
+    height: 34px !important;
+    padding: 3px 10px 3px 4px !important;
+    font-size: 12.5px !important;
+  }
+  .inbox-workspace.mf-workspace {
+    height: calc(100dvh - 54px) !important;
+    min-height: 0 !important;
+  }
+  .sidebar-controls.mf-side-head {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+  }
+  .btn-sidebar-compose.mf-compose-btn {
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 13px !important;
+    font-size: 13.5px !important;
+    border-radius: 9px !important;
+  }
+  .mf-drafts-btn {
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 11px !important;
+    font-size: 12.5px !important;
+    border-radius: 9px !important;
+  }
+  .folder-nav-tabs.mf-folders {
+    padding: 3px !important;
+    border-radius: 9px !important;
+  }
+  .folder-tab-btn {
+    height: 31px !important;
+    font-size: 12px !important;
+    border-radius: 7px !important;
+  }
+  .btn-subtle-refresh {
+    width: 37px !important;
+    height: 37px !important;
+    min-width: 37px !important;
+    border-radius: 9px !important;
+  }
+  .mf-list-title {
+    padding: 7px 14px 6px !important;
+    font-size: 10px !important;
+  }
+  .msg-item-card {
+    grid-template-columns: 32px minmax(0, 1fr) !important;
+    gap: 9px !important;
+    padding: 9px 13px !important;
+  }
+  .msg-avatar-pill {
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 10px !important;
+    font-size: 12.5px !important;
+  }
+  .msg-from-name {
+    font-size: 13px !important;
+  }
+  .msg-subject-line {
+    font-size: 12.5px !important;
+    margin: 2px 0 1px !important;
+  }
+  .msg-snippet-text {
+    font-size: 11.5px !important;
+    line-height: 1.32 !important;
+  }
+  /* Hide duplicate bottom Pro card on short screens; navbar Upgrade pill stays visible */
+  .mf-sidebar-pro-wrap {
+    display: none !important;
+  }
+  .mf-empty-art {
+    width: 146px !important;
+    height: 104px !important;
+    margin: 0 auto 14px !important;
+  }
+  .mf-eyeline {
+    font-size: 9.5px !important;
+    margin-bottom: 6px !important;
+  }
+  .mf-empty-inner h2 {
+    font-size: clamp(23px, 2.5vw, 31px) !important;
+    margin: 0 0 6px !important;
+  }
+  .mf-empty-inner p {
+    font-size: 13.5px !important;
+  }
+  .mf-quick-btn {
+    margin-top: 14px !important;
+    padding: 8px 14px !important;
+    font-size: 13px !important;
+  }
+  .reader-header {
+    padding: 13px 20px 11px !important;
+  }
+  .reader-header-top h1,
+  .reader-header-top h2 {
+    font-size: 18px !important;
+  }
+}
+
+/* Ultra-short windows (<= 540px viewport height, e.g. split screen or heavy zoom) */
+@media (min-width: 769px) and (max-height: 540px) {
+  .navbar.mf-top-nav {
+    height: 48px !important;
+  }
+  .inbox-workspace.mf-workspace {
+    height: calc(100dvh - 48px) !important;
+  }
+  .sidebar-controls.mf-side-head {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
+  .btn-sidebar-compose.mf-compose-btn,
+  .mf-drafts-btn {
+    height: 34px !important;
+    min-height: 34px !important;
+    font-size: 12.5px !important;
+  }
+  .folder-tab-btn {
+    height: 28px !important;
+    font-size: 11.5px !important;
+  }
+  .btn-subtle-refresh {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+  }
+  .msg-item-card {
+    padding: 7px 12px !important;
+  }
+  .mf-empty-art {
+    width: 108px !important;
+    height: 78px !important;
+    margin: 0 auto 10px !important;
+  }
+  .mf-empty-inner h2 {
+    font-size: 22px !important;
+  }
+  .mf-quick-btn {
+    margin-top: 10px !important;
+    padding: 6px 12px !important;
+    font-size: 12.5px !important;
+  }
+}
