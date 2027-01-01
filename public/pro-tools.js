@@ -204,21 +204,47 @@
           }
         ];
 
-        var recordsHtml = rowsData.map(function (rec) {
-          return '<tr>' +
-            '<td><span class="pro-tool-chip is-muted">' + esc(rec.type) + '</span><div class="pro-dns-purpose">' + esc(rec.purpose) + '</div></td>' +
-            '<td><div class="pro-dns-cell"><code class="pro-dns-val">' + esc(rec.host) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.host) + '" title="Copy Host">Copy</button></div></td>' +
-            '<td><div class="pro-dns-cell"><code class="pro-dns-val">' + esc(rec.value) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.value) + '" title="Copy Value">Copy</button></div></td>' +
-            '<td class="pro-dns-prio">' + esc(rec.priority) + '</td>' +
-            '<td><span class="pro-tool-chip ' + (rec.ok ? 'is-ok' : 'is-muted') + '">' + (rec.ok ? 'Verified' : 'Pending') + '</span></td>' +
-          '</tr>';
-        }).join('');
+        var renderRows = function (list) {
+          return list.map(function (rec) {
+            return '<tr>' +
+              '<td><span class="pro-tool-chip is-muted">' + esc(rec.type) + '</span><div class="pro-dns-purpose">' + esc(rec.purpose) + '</div></td>' +
+              '<td class="pro-dns-host-col"><div class="pro-dns-cell"><code class="pro-dns-val pro-dns-val-nowrap">' + esc(rec.host) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.host) + '" title="Copy Host">Copy</button></div></td>' +
+              '<td><div class="pro-dns-cell"><code class="pro-dns-val">' + esc(rec.value) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.value) + '" title="Copy Value">Copy</button></div></td>' +
+              '<td class="pro-dns-prio">' + esc(rec.priority) + '</td>' +
+              '<td><span class="pro-tool-chip ' + (rec.ok ? 'is-ok' : 'is-muted') + '">' + (rec.ok ? 'Verified' : 'Pending') + '</span></td>' +
+            '</tr>';
+          }).join('');
+        };
+
+        var pendingRows = rowsData.filter(function (r) { return !r.ok; });
+        var verifiedRows = rowsData.filter(function (r) { return r.ok; });
+
+        var pendingTableHtml = pendingRows.length > 0
+          ? '<div class="pro-dns-table-wrap">' +
+              '<table class="pro-dns-table">' +
+                '<thead><tr><th>Type</th><th>Name / Host</th><th>Value / Target</th><th>Priority</th><th>Status</th></tr></thead>' +
+                '<tbody>' + renderRows(pendingRows) + '</tbody>' +
+              '</table>' +
+            '</div>'
+          : '<div class="pro-dns-all-ok">All 4 DNS records are verified.</div>';
+
+        var verifiedFoldHtml = verifiedRows.length > 0
+          ? '<details class="pro-dns-verified-fold">' +
+              '<summary>Show ' + verifiedRows.length + ' verified record' + (verifiedRows.length > 1 ? 's' : '') + ' (' + verifiedRows.map(function (r) { return r.type; }).join(', ') + ')</summary>' +
+              '<div class="pro-dns-table-wrap" style="margin-top:8px;">' +
+                '<table class="pro-dns-table">' +
+                  '<thead><tr><th>Type</th><th>Name / Host</th><th>Value / Target</th><th>Priority</th><th>Status</th></tr></thead>' +
+                  '<tbody>' + renderRows(verifiedRows) + '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</details>'
+          : '';
 
         var nextHint = d.status === 'active'
           ? 'All DNS checks passed! Your domain record is ready. Contact support@coveset.com if live inbound/DKIM routing needs activation on our zone.'
           : (d.status === 'verified'
-            ? 'Ownership TXT is verified. Add the remaining MX and SPF records above, wait 5 to 15 minutes, then click Verify DNS.'
-            : 'Add the TXT Ownership record first (Host: _coveset-verify). Most DNS panels (Cloudflare, Namecheap, GoDaddy) add .' + domName + ' automatically. Wait 5 to 15 minutes, then click Verify DNS.');
+            ? 'Ownership TXT is verified. Add the remaining pending MX/SPF records above, wait 5 to 15 minutes, then click Verify DNS.'
+            : 'Add the pending TXT Ownership record above (Host: _coveset-verify). Most DNS panels (Cloudflare, Namecheap, GoDaddy) add .' + domName + ' automatically. Wait 5 to 15 minutes, then click Verify DNS.');
 
         return '<div class="pro-domain-card">' +
           '<div class="pro-tool-row" style="border:0;padding:0;">' +
@@ -226,6 +252,7 @@
               '<div class="pro-tool-addr-line">' +
                 '<strong>' + esc(domName) + '</strong>' +
                 '<span class="pro-tool-chip ' + (d.status === 'active' ? 'is-ok' : (d.status === 'verified' ? 'is-warn' : 'is-muted')) + '">' + esc(d.status) + '</span>' +
+                (verifiedRows.length > 0 ? '<span class="pro-tool-chip is-ok">' + verifiedRows.length + ' / 4 verified</span>' : '') +
               '</div>' +
             '</div>' +
             '<div class="pro-tool-actions">' +
@@ -233,17 +260,15 @@
               '<button type="button" class="settings-outline-btn settings-sm-btn pro-btn-del" data-dom-del="' + esc(d.id) + '">Remove</button>' +
             '</div>' +
           '</div>' +
-          '<ol class="pro-dns-steps">' +
-            '<li>Open DNS settings for <strong>' + esc(domName) + '</strong> (Cloudflare, Namecheap, GoDaddy, etc.).</li>' +
-            '<li>Add the records below using each <strong>Copy</strong> button (keep Cloudflare Proxy set to <strong>DNS only</strong>).</li>' +
-            '<li>Wait 5 to 15 minutes for DNS propagation, then click <strong>Verify DNS</strong>.</li>' +
-          '</ol>' +
-          '<div class="pro-dns-table-wrap">' +
-            '<table class="pro-dns-table">' +
-              '<thead><tr><th>Type</th><th>Name / Host</th><th>Value / Target</th><th>Priority</th><th>Status</th></tr></thead>' +
-              '<tbody>' + recordsHtml + '</tbody>' +
-            '</table>' +
-          '</div>' +
+          (pendingRows.length > 0
+            ? '<ol class="pro-dns-steps">' +
+                '<li>Open DNS settings for <strong>' + esc(domName) + '</strong> (Cloudflare, Namecheap, GoDaddy, etc.).</li>' +
+                '<li>Add the pending record' + (pendingRows.length > 1 ? 's' : '') + ' below using each <strong>Copy</strong> button (keep Cloudflare Proxy set to <strong>DNS only</strong>).</li>' +
+                '<li>Wait 5 to 15 minutes for DNS propagation, then click <strong>Verify DNS</strong>.</li>' +
+              '</ol>'
+            : '') +
+          pendingTableHtml +
+          verifiedFoldHtml +
           '<p class="pro-dns-hint">' + esc(nextHint) + '</p>' +
         '</div>';
       }).join('');

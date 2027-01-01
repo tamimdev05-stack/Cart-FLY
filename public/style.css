@@ -11826,3 +11826,64 @@ html[data-theme="dark"] .pro-tool-chip.is-err {
   line-height: 1.5;
   color: var(--mf-muted, #696969);
 }
+
+/* v5.77: Wider Pro Tools canvas & clean collapsible verified DNS records */
+.settings-content-inner:has(#settingsPanelProTools.active) {
+  max-width: 1120px !important;
+}
+
+.pro-dns-val-nowrap {
+  white-space: nowrap !important;
+  word-break: normal !important;
+}
+
+.pro-dns-host-col {
+  white-space: nowrap;
+}
+
+.pro-dns-all-ok {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #059669;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .pro-dns-all-ok {
+  color: #6ee7b7;
+}
+
+.pro-dns-verified-fold {
+  margin-top: 10px;
+}
+
+.pro-dns-verified-fold summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mf-muted, #696969);
+  padding: 6px 2px;
+  user-select: none;
+  list-style: none;
+}
+
+.pro-dns-verified-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.pro-dns-verified-fold summary::before {
+  content: "▸ ";
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+
+.pro-dns-verified-fold[open] summary::before {
+  content: "▾ ";
+}
+
+.pro-dns-verified-fold summary:hover {
+  color: var(--mf-ink, #171717);
+}
