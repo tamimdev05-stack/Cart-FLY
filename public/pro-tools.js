@@ -168,20 +168,64 @@
         return;
       }
       listEl.innerHTML = domains.map(function (d) {
-        var recordsHtml = (d.records || []).map(function (rec) {
-          return '<div class="pro-dns-row"><span class="pro-tool-chip is-muted">' + esc(rec.type) + '</span> <code>' + esc(rec.host) + '</code> → <code>' + esc(rec.value) + '</code></div>';
+        var domName = String(d.domain || '');
+        var rowsData = [
+          {
+            type: 'TXT',
+            purpose: 'Ownership',
+            host: '_coveset-verify',
+            value: 'coveset-verify=' + String(d.verifyToken || ''),
+            priority: '-',
+            ok: Boolean(d.dnsTxtOk)
+          },
+          {
+            type: 'MX',
+            purpose: 'Incoming mail',
+            host: '@',
+            value: 'route1.mx.cloudflare.net',
+            priority: '41',
+            ok: Boolean(d.dnsMxOk)
+          },
+          {
+            type: 'MX',
+            purpose: 'Incoming backup',
+            host: '@',
+            value: 'route2.mx.cloudflare.net',
+            priority: '55',
+            ok: Boolean(d.dnsMxOk)
+          },
+          {
+            type: 'TXT',
+            purpose: 'SPF (sending)',
+            host: '@',
+            value: 'v=spf1 include:_spf.mx.cloudflare.net include:spf.brevo.com ~all',
+            priority: '-',
+            ok: Boolean(d.dnsSpfOk)
+          }
+        ];
+
+        var recordsHtml = rowsData.map(function (rec) {
+          return '<tr>' +
+            '<td><span class="pro-tool-chip is-muted">' + esc(rec.type) + '</span><div class="pro-dns-purpose">' + esc(rec.purpose) + '</div></td>' +
+            '<td><div class="pro-dns-cell"><code class="pro-dns-val">' + esc(rec.host) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.host) + '" title="Copy Host">Copy</button></div></td>' +
+            '<td><div class="pro-dns-cell"><code class="pro-dns-val">' + esc(rec.value) + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc(rec.value) + '" title="Copy Value">Copy</button></div></td>' +
+            '<td class="pro-dns-prio">' + esc(rec.priority) + '</td>' +
+            '<td><span class="pro-tool-chip ' + (rec.ok ? 'is-ok' : 'is-muted') + '">' + (rec.ok ? 'Verified' : 'Pending') + '</span></td>' +
+          '</tr>';
         }).join('');
+
+        var nextHint = d.status === 'active'
+          ? 'All DNS checks passed! Your domain record is ready. Contact support@coveset.com if live inbound/DKIM routing needs activation on our zone.'
+          : (d.status === 'verified'
+            ? 'Ownership TXT is verified. Add the remaining MX and SPF records above, wait 5 to 15 minutes, then click Verify DNS.'
+            : 'Add the TXT Ownership record first (Host: _coveset-verify). Most DNS panels (Cloudflare, Namecheap, GoDaddy) add .' + domName + ' automatically. Wait 5 to 15 minutes, then click Verify DNS.');
+
         return '<div class="pro-domain-card">' +
           '<div class="pro-tool-row" style="border:0;padding:0;">' +
             '<div class="pro-tool-row-main">' +
               '<div class="pro-tool-addr-line">' +
-                '<strong>' + esc(d.domain) + '</strong>' +
+                '<strong>' + esc(domName) + '</strong>' +
                 '<span class="pro-tool-chip ' + (d.status === 'active' ? 'is-ok' : (d.status === 'verified' ? 'is-warn' : 'is-muted')) + '">' + esc(d.status) + '</span>' +
-              '</div>' +
-              '<div class="pro-tool-addr-line" style="margin-top:6px;">' +
-                '<span class="pro-tool-chip ' + (d.dnsTxtOk ? 'is-ok' : 'is-muted') + '">TXT ' + (d.dnsTxtOk ? '✓' : '·') + '</span>' +
-                '<span class="pro-tool-chip ' + (d.dnsMxOk ? 'is-ok' : 'is-muted') + '">MX ' + (d.dnsMxOk ? '✓' : '·') + '</span>' +
-                '<span class="pro-tool-chip ' + (d.dnsSpfOk ? 'is-ok' : 'is-muted') + '">SPF ' + (d.dnsSpfOk ? '✓' : '·') + '</span>' +
               '</div>' +
             '</div>' +
             '<div class="pro-tool-actions">' +
@@ -189,7 +233,18 @@
               '<button type="button" class="settings-outline-btn settings-sm-btn pro-btn-del" data-dom-del="' + esc(d.id) + '">Remove</button>' +
             '</div>' +
           '</div>' +
-          '<div class="pro-dns-box">' + recordsHtml + '</div>' +
+          '<ol class="pro-dns-steps">' +
+            '<li>Open DNS settings for <strong>' + esc(domName) + '</strong> (Cloudflare, Namecheap, GoDaddy, etc.).</li>' +
+            '<li>Add the records below using each <strong>Copy</strong> button (keep Cloudflare Proxy set to <strong>DNS only</strong>).</li>' +
+            '<li>Wait 5 to 15 minutes for DNS propagation, then click <strong>Verify DNS</strong>.</li>' +
+          '</ol>' +
+          '<div class="pro-dns-table-wrap">' +
+            '<table class="pro-dns-table">' +
+              '<thead><tr><th>Type</th><th>Name / Host</th><th>Value / Target</th><th>Priority</th><th>Status</th></tr></thead>' +
+              '<tbody>' + recordsHtml + '</tbody>' +
+            '</table>' +
+          '</div>' +
+          '<p class="pro-dns-hint">' + esc(nextHint) + '</p>' +
         '</div>';
       }).join('');
     } catch (e) {
@@ -352,6 +407,19 @@
     var domList = document.getElementById('customDomainsList');
     if (domList) {
       domList.addEventListener('click', async function (e) {
+        var copyDnsBtn = e.target.closest('[data-dns-copy]');
+        if (copyDnsBtn) {
+          try {
+            await navigator.clipboard.writeText(copyDnsBtn.dataset.dnsCopy);
+            var orig = copyDnsBtn.textContent;
+            copyDnsBtn.textContent = 'Copied';
+            setTimeout(function () { copyDnsBtn.textContent = orig; }, 1200);
+            toast('Copied DNS value');
+          } catch (err) {
+            toast('Copy failed');
+          }
+          return;
+        }
         var verBtn = e.target.closest('[data-dom-verify]');
         if (verBtn) {
           verBtn.disabled = true;
