@@ -1418,6 +1418,9 @@ function setupEventHandlers() {
       const to = composeToInput.value.trim();
       const cc = composeCcInput ? composeCcInput.value.trim() : '';
       const bcc = composeBccInput ? composeBccInput.value.trim() : '';
+      const fromAddress = (window.CovesetProTools && typeof window.CovesetProTools.getSelectedFrom === 'function')
+        ? window.CovesetProTools.getSelectedFrom()
+        : '';
       const subject = composeSubjectInput.value.trim();
       syncComposeHiddenTextarea();
       const text = getComposePlainText();
@@ -1446,6 +1449,7 @@ function setupEventHandlers() {
           fd.append('to', to);
           if (cc) fd.append('cc', cc);
           if (bcc) fd.append('bcc', bcc);
+          if (fromAddress) fd.append('fromAddress', fromAddress);
           fd.append('subject', subject);
           fd.append('text', text);
           if (html) fd.append('html', html);
@@ -1461,7 +1465,7 @@ function setupEventHandlers() {
             method: 'POST',
             credentials: 'same-origin',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ to, cc, bcc, subject, text, html })
+            body: JSON.stringify({ to, cc, bcc, fromAddress, subject, text, html })
           });
         }
 
@@ -1751,6 +1755,9 @@ function renderActiveSession() {
 
   // Workspace View
   const shouldOpenSettings = /\/settings\/?$/i.test(location.pathname || '');
+  if (window.CovesetProTools && typeof window.CovesetProTools.loadCustomDomains === 'function') {
+    window.CovesetProTools.loadCustomDomains();
+  }
   const settingsViewEl = document.getElementById('settingsView');
   if (mandatoryAuthView) mandatoryAuthView.classList.add('hidden');
   if (shouldOpenSettings && settingsViewEl) {

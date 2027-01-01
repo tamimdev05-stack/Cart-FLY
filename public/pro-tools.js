@@ -156,6 +156,7 @@
       var limit = Number(data.limit || 0);
       var domains = Array.isArray(data.domains) ? data.domains : [];
       var unlocked = data.plan === 'business' && limit > 0;
+      updateComposeFromSelector(unlocked ? domains : []);
       if (quotaEl) quotaEl.textContent = unlocked ? (domains.length + ' / ' + limit) : 'Business ($15/mo)';
       if (lockEl) lockEl.classList.toggle('hidden', unlocked);
       if (formEl) formEl.classList.toggle('hidden', !unlocked);
@@ -299,8 +300,29 @@
             '</details>'
           : '';
 
+        var usageGuideHtml = (d.status === 'active' || d.status === 'verified')
+          ? '<div class="pro-dns-usage-box">' +
+              '<div class="pro-dns-usage-title">How to use ' + esc(domName) + '</div>' +
+              '<div class="pro-dns-usage-grid">' +
+                '<div class="pro-dns-usage-item">' +
+                  '<strong>1. Receive emails here</strong>' +
+                  '<p>Any email sent to <code>*@' + esc(domName) + '</code> (like <code>hello@' + esc(domName) + '</code> or <code>support@' + esc(domName) + '</code>) routes into your inbox automatically with a <code>Via:</code> label (when Cloudflare Email Routing Catch-All points to Coveset).</p>' +
+                '</div>' +
+                '<div class="pro-dns-usage-item">' +
+                  '<strong>2. External domain forwarding</strong>' +
+                  '<p>If your domain is managed in another Cloudflare/registrar account, set its Email Routing Catch-All to forward to:</p>' +
+                  '<div class="pro-dns-cell" style="margin-top:4px;"><code class="pro-dns-val">' + esc((typeof currentAccount !== 'undefined' && currentAccount && currentAccount.address) || 'your@coveset.com') + '</code><button type="button" class="pro-copy-mini" data-dns-copy="' + esc((typeof currentAccount !== 'undefined' && currentAccount && currentAccount.address) || '') + '">Copy</button></div>' +
+                '</div>' +
+                '<div class="pro-dns-usage-item">' +
+                  '<strong>3. Reply &amp; send as @' + esc(domName) + '</strong>' +
+                  '<p>Open <strong>Compose</strong> to use the new <strong>From</strong> selector (e.g. <code>hello@' + esc(domName) + '</code>). Replies automatically come right back to this inbox.</p>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          : '';
+
         var nextHint = d.status === 'active'
-          ? 'All DNS checks passed! Your domain record is ready. Contact support@coveset.com if live inbound/DKIM routing needs activation on our zone.'
+          ? 'All DNS checks passed! Follow the 3 usage cards above to receive and send mail with ' + domName + '.'
           : (d.status === 'verified'
             ? 'Ownership TXT is verified. Add the remaining pending MX/SPF records above, wait 5 to 15 minutes, then click Verify DNS.'
             : 'Add the pending TXT Ownership record above (Host: _coveset-verify). Most DNS panels (Cloudflare, Namecheap, GoDaddy) add .' + domName + ' automatically. Wait 5 to 15 minutes, then click Verify DNS.');
@@ -328,6 +350,7 @@
             : '') +
           pendingTableHtml +
           verifiedFoldHtml +
+          usageGuideHtml +
           '<p class="pro-dns-hint">' + esc(nextHint) + '</p>' +
         '</div>';
       }).join('');
@@ -633,7 +656,43 @@
     }
   }
 
-  window.CovesetProTools = { loadAll: loadAll, loadAliases: loadAliases, loadSignature: loadSignature, loadScheduled: loadScheduled, loadCustomDomains: loadCustomDomains };
+  function updateComposeFromSelector(domains) {
+    var row = document.getElementById('composeCustomFromField');
+    var sel = document.getElementById('composeFromDomainSelect');
+    var localInp = document.getElementById('composeFromLocalInput');
+    if (!row || !sel) return;
+    var activeDomains = (domains || []).filter(function (d) { return d && (d.status === 'active' || d.status === 'verified'); });
+    var primary = (typeof currentAccount !== 'undefined' && currentAccount && currentAccount.address) ? currentAccount.address : '';
+    if (!primary || activeDomains.length === 0) {
+      row.classList.add('hidden');
+      sel.innerHTML = '';
+      if (localInp) localInp.classList.add('hidden');
+      return;
+    }
+    var opts = '<option value="primary">' + esc(primary) + '</option>' +
+      activeDomains.map(function (d) { return '<option value="' + esc(d.domain) + '">@' + esc(d.domain) + '</option>'; }).join('');
+    sel.innerHTML = opts;
+    row.classList.remove('hidden');
+    if (localInp) localInp.classList.toggle('hidden', sel.value === 'primary');
+    if (!sel.dataset.boundFrom) {
+      sel.dataset.boundFrom = '1';
+      sel.addEventListener('change', function () {
+        if (localInp) localInp.classList.toggle('hidden', sel.value === 'primary');
+      });
+    }
+  }
+
+  function getSelectedFrom() {
+    var row = document.getElementById('composeCustomFromField');
+    var sel = document.getElementById('composeFromDomainSelect');
+    var localInp = document.getElementById('composeFromLocalInput');
+    if (!row || row.classList.contains('hidden') || !sel || sel.value === 'primary') return '';
+    var dom = String(sel.value || '').trim().toLowerCase();
+    var local = String((localInp && localInp.value) || 'hello').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'hello';
+    return dom ? (local + '@' + dom) : '';
+  }
+
+  window.CovesetProTools = { loadAll: loadAll, loadAliases: loadAliases, loadSignature: loadSignature, loadScheduled: loadScheduled, loadCustomDomains: loadCustomDomains, getSelectedFrom: getSelectedFrom };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bindEvents);

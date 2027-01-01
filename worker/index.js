@@ -568,17 +568,42 @@ async function deleteScheduledAttachmentsR2(env, schedId) {
   } catch (e) {}
 }
 
+async function resolveAuthorizedFromAddress(env, accountAddr, requestedFrom) {
+  const cleanReq = String(requestedFrom || '').trim().toLowerCase();
+  if (!cleanReq || cleanReq === accountAddr) return { ok: true, address: accountAddr };
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}$/i.test(cleanReq)) {
+    return { ok: false, error: 'Invalid From email address.' };
+  }
+  const dom = cleanReq.split('@')[1];
+  const billing = await getAccountBilling(env, accountAddr);
+  if (billing.plan !== 'business' || !env.MAIL_DB) {
+    return { ok: false, error: 'Sending from a custom domain requires Coveset Business.' };
+  }
+  await ensureProToolsTables(env);
+  const row = await env.MAIL_DB.prepare(
+    "SELECT id FROM custom_domains WHERE user_email = ? AND domain = ? AND status IN ('verified', 'active') LIMIT 1"
+  ).bind(accountAddr, dom).first();
+  if (!row) {
+    return { ok: false, error: `Domain "${dom}" is not verified on your account.` };
+  }
+  return { ok: true, address: cleanReq };
+}
+
 async function deliverOutboundEmail(env, senderAddress, params, ctx) {
-  const { parsedTo, parsedCc, parsedBcc, subject, text, html, outgoingAttachments, clientIp = 'cron', clientCountry = 'unknown' } = params;
+  const { parsedTo, parsedCc, parsedBcc, subject, text, html, outgoingAttachments, fromAddress = '', clientIp = 'cron', clientCountry = 'unknown' } = params;
   const senderBilling = await getAccountBilling(env, senderAddress);
   const paidSender = isPaidPlan(senderBilling.plan);
+
+  const effectiveFrom = (fromAddress && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}$/i.test(fromAddress))
+    ? String(fromAddress).trim().toLowerCase()
+    : senderAddress;
 
   const cleanSubject = (typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 200) : '(No Subject)';
   const cleanText = typeof text === 'string' ? text.slice(0, 50000) : '';
   const cleanHtml = typeof html === 'string' ? sanitizeOutboundHtml(html.slice(0, 200000)) : '';
 
-  const senderHandle = senderAddress.split('@')[0] || 'User';
-  const senderDisplayName = `${senderHandle} (${senderAddress})`;
+  const senderHandle = effectiveFrom.split('@')[0] || 'User';
+  const senderDisplayName = `${senderHandle} (${effectiveFrom})`;
 
   let bodyHtml = cleanHtml
     ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#171717;">${cleanHtml}</div>`
@@ -615,12 +640,12 @@ async function deliverOutboundEmail(env, senderAddress, params, ctx) {
     : `${bodyText}\n\n--\nSent with Coveset (https://coveset.com/?utm_source=email_footer&utm_medium=product)`;
 
   const outgoingAttMeta = outgoingAttachments.map(({ id, filename, contentType, size }) => ({ id, filename, contentType, size }));
-  const brevoSenderEmail = senderAddress.endsWith('@coveset.com')
-    ? senderAddress
+  const brevoSenderEmail = effectiveFrom.endsWith('@coveset.com')
+    ? effectiveFrom
     : (env.BREVO_SENDER_EMAIL || 'noreply@coveset.com');
   const brevoPayload = {
     sender: { name: senderDisplayName, email: brevoSenderEmail },
-    replyTo: { name: senderDisplayName, email: senderAddress },
+    replyTo: { name: senderDisplayName, email: effectiveFrom },
     to: parsedTo.valid.map(email => ({ email })),
     subject: cleanSubject,
     htmlContent: outboundHtml,
@@ -640,9 +665,9 @@ async function deliverOutboundEmail(env, senderAddress, params, ctx) {
   if (env.EMAIL && typeof env.EMAIL.send === 'function') {
     try {
       const cfMsg = {
-        from: { email: senderAddress, name: senderHandle },
+        from: { email: effectiveFrom.endsWith('@coveset.com') ? effectiveFrom : senderAddress, name: senderHandle },
         to: parsedTo.valid.length === 1 ? parsedTo.valid[0] : parsedTo.valid,
-        replyTo: senderAddress,
+        replyTo: effectiveFrom,
         subject: cleanSubject,
         text: outboundText,
         html: outboundHtml
@@ -692,13 +717,13 @@ async function deliverOutboundEmail(env, senderAddress, params, ctx) {
   // 3. Fallback: Resend API
   if (!sentProvider && env.RESEND_API_KEY) {
     try {
-      const resendFrom = senderAddress.endsWith('@coveset.com')
-        ? `${senderDisplayName} <${senderAddress}>`
+      const resendFrom = effectiveFrom.endsWith('@coveset.com')
+        ? `${senderDisplayName} <${effectiveFrom}>`
         : `${senderDisplayName} <${env.RESEND_SENDER_EMAIL || 'noreply@coveset.com'}>`;
       const resendPayload = {
         from: resendFrom,
         to: parsedTo.valid,
-        reply_to: senderAddress,
+        reply_to: effectiveFrom,
         subject: cleanSubject,
         text: outboundText,
         html: outboundHtml
@@ -740,7 +765,7 @@ async function deliverOutboundEmail(env, senderAddress, params, ctx) {
     to: parsedTo.valid.map(address => ({ address })),
     cc: parsedCc.valid.map(address => ({ address })),
     bcc: parsedBcc.valid.map(address => ({ address })),
-    from: { address: senderAddress, name: senderHandle },
+    from: { address: effectiveFrom, name: senderHandle },
     subject: cleanSubject,
     intro: bodyText.substring(0, 100),
     text: bodyText,
@@ -3765,6 +3790,7 @@ export default {
         let to = '';
         let cc = '';
         let bcc = '';
+        let fromAddress = '';
         let subject = '';
         let text = '';
         let html = '';
@@ -3786,6 +3812,7 @@ export default {
           subject = String(formData.get('subject') || '');
           text = String(formData.get('text') || '');
           html = String(formData.get('html') || '');
+          fromAddress = String(formData.get('fromAddress') || '');
           const rawFiles = formData.getAll('attachments');
           let totalBytes = 0;
           for (const entry of rawFiles) {
@@ -3825,6 +3852,7 @@ export default {
           to = body.to;
           cc = body.cc || '';
           bcc = body.bcc || '';
+          fromAddress = body.fromAddress || '';
           subject = body.subject;
           text = body.text;
           html = body.html;
@@ -3915,7 +3943,12 @@ export default {
           }
         }
 
-        console.log('Outbound email request', { from: authenticatedAddress, to: parsedTo.valid, ccCount: parsedCc.valid.length, bccCount: parsedBcc.valid.length, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
+        const authFrom = await resolveAuthorizedFromAddress(env, authenticatedAddress, fromAddress);
+        if (!authFrom.ok) {
+          return jsonResponse({ success: false, error: authFrom.error }, 403);
+        }
+
+        console.log('Outbound email request', { from: authFrom.address, account: authenticatedAddress, to: parsedTo.valid, ccCount: parsedCc.valid.length, bccCount: parsedBcc.valid.length, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
 
         const delivered = await deliverOutboundEmail(env, authenticatedAddress, {
           parsedTo,
@@ -3924,6 +3957,7 @@ export default {
           subject,
           text,
           html,
+          fromAddress: authFrom.address,
           outgoingAttachments,
           clientIp,
           clientCountry
