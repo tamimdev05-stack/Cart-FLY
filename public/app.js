@@ -165,6 +165,7 @@ const sourcePreviewBody = document.getElementById('sourcePreviewBody');
 const toastEl = document.getElementById('toast');
 let activeLoadedMessage = null;
 let syncIntervalId = null;
+let lastInboxPollAt = 0;
 let isPassRevealed = false;
 
 // Modal Elements
@@ -1791,7 +1792,10 @@ function renderActiveSession() {
 function startSyncLoop() {
   stopSyncLoop();
   syncIntervalId = setInterval(() => {
-    if (currentAccount && document.visibilityState === 'visible') {
+    if (!currentAccount) return;
+    if (document.visibilityState === 'visible') {
+      fetchMessages();
+    } else if (Date.now() - lastInboxPollAt >= 30000) {
       fetchMessages();
     }
   }, 15000);
@@ -2739,6 +2743,7 @@ function renderMessageDetails(msg) {
 
 async function fetchMessages() {
   if (!currentAccount) return;
+  lastInboxPollAt = Date.now();
 
   try {
     const res = await fetch('/api/messages', {
@@ -3437,10 +3442,11 @@ function triggerManualRefresh() {
   });
 }
 
-// Immediately refresh when tab is focused
+// Immediately refresh when tab is focused and sync browser notification state
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && currentAccount) {
     fetchMessages();
+    if (typeof syncNotifTogglesUI === 'function') syncNotifTogglesUI();
   }
 });
 
@@ -4056,6 +4062,7 @@ const settingsDarkBtn = document.getElementById('settingsDarkBtn');
 const toggleNotifSound = document.getElementById('toggleNotifSound');
 const toggleBrowserNotif = document.getElementById('toggleBrowserNotif');
 const btnTestNotifSound = document.getElementById('btnTestNotifSound');
+const btnTestBrowserNotif = document.getElementById('btnTestBrowserNotif');
 const notifPermStatus = document.getElementById('notifPermStatus');
 const changePasswordForm = document.getElementById('changePasswordForm');
 const cpOldPassword = document.getElementById('cpOldPassword');
@@ -4220,16 +4227,25 @@ function isBrowserNotifEnabled() {
 
 function syncNotifTogglesUI() {
   if (toggleNotifSound) toggleNotifSound.checked = isNotifSoundEnabled();
-  if (toggleBrowserNotif) toggleBrowserNotif.checked = isBrowserNotifEnabled();
+  const supported = typeof Notification !== 'undefined';
+  const perm = supported ? Notification.permission : 'unsupported';
+  if (toggleBrowserNotif) {
+    toggleBrowserNotif.checked = perm === 'granted' && isBrowserNotifEnabled();
+  }
+  if (btnTestBrowserNotif) {
+    btnTestBrowserNotif.disabled = !supported;
+  }
   if (notifPermStatus) {
-    if (typeof Notification === 'undefined') {
+    if (!supported) {
       notifPermStatus.textContent = 'Browser notifications are not supported in this browser.';
-    } else if (Notification.permission === 'denied') {
-      notifPermStatus.textContent = 'Blocked by browser settings. Allow notifications in site settings.';
-    } else if (Notification.permission === 'granted') {
-      notifPermStatus.textContent = 'Desktop alerts are permitted on this browser.';
+    } else if (perm === 'denied') {
+      notifPermStatus.textContent = 'Blocked by browser settings. Click the lock/tune icon in your address bar to allow notifications.';
+    } else if (perm === 'granted' && isBrowserNotifEnabled()) {
+      notifPermStatus.textContent = 'Active. Alerts appear even when this tab is in the background.';
+    } else if (perm === 'granted') {
+      notifPermStatus.textContent = 'Paused. Turn on to show system alerts for new emails.';
     } else {
-      notifPermStatus.textContent = 'Show a system notification when a new email arrives.';
+      notifPermStatus.textContent = 'Permission needed. Turn on (or click Test) to allow desktop alerts.';
     }
   }
 }
@@ -4259,23 +4275,37 @@ function playNotificationChime() {
   } catch (e) {}
 }
 
+function showDesktopNotification(title, body, msgId = null, tag = null) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  try {
+    const n = new Notification(title, {
+      body: body || '',
+      icon: '/icon-192.png',
+      tag: tag || (msgId ? `coveset-mail-${msgId}` : `coveset-alert-${Date.now()}`),
+      silent: false
+    });
+    n.onclick = () => {
+      try { window.focus(); } catch (e) {}
+      n.close();
+      if (typeof closeSettingsPage === 'function') closeSettingsPage();
+      if (currentFolder !== 'inbox' && tabInbox) tabInbox.click();
+      if (msgId && typeof loadMessage === 'function') loadMessage(msgId);
+    };
+    return true;
+  } catch (e) {
+    console.warn('Desktop notification failed:', e);
+    return false;
+  }
+}
+
 function notifyNewIncomingMail(latestMsg, count) {
   if (isNotifSoundEnabled()) {
     playNotificationChime();
   }
   if (isBrowserNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try {
-      const sender = latestMsg.from?.name || latestMsg.from?.address || 'New email';
-      const title = count > 1 ? `${count} new emails in Coveset` : `New email from ${sender}`;
-      const n = new Notification(title, {
-        body: latestMsg.subject || '(No Subject)',
-        icon: '/icon-192.png'
-      });
-      n.onclick = () => {
-        window.focus();
-        n.close();
-      };
-    } catch (e) {}
+    const sender = latestMsg.from?.name || latestMsg.from?.address || (typeof latestMsg.from === 'string' ? latestMsg.from : 'New email');
+    const title = count > 1 ? `${count} new emails in Coveset` : `New email from ${sender}`;
+    showDesktopNotification(title, latestMsg.subject || '(No Subject)', count === 1 ? latestMsg.id : null);
   }
 }
 
@@ -4294,15 +4324,44 @@ if (btnTestNotifSound) {
   });
 }
 
+if (btnTestBrowserNotif) {
+  btnTestBrowserNotif.addEventListener('click', async () => {
+    if (typeof Notification === 'undefined') {
+      return showToast('Desktop notifications are not supported on this browser.');
+    }
+    if (Notification.permission === 'default') {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        syncNotifTogglesUI();
+        return showToast('Notification permission denied.');
+      }
+      try { localStorage.setItem('mailflux_browser_notif', '1'); } catch (e) {}
+    } else if (Notification.permission === 'denied') {
+      syncNotifTogglesUI();
+      return showToast('Blocked by browser. Allow notifications in site settings.');
+    }
+    syncNotifTogglesUI();
+    const ok = showDesktopNotification(
+      'Coveset test alert',
+      'Desktop notifications are working for your inbox.',
+      null,
+      `coveset-test-${Date.now()}`
+    );
+    showToast(ok ? 'Test desktop alert sent' : 'Could not display desktop alert on this device.');
+  });
+}
+
 if (toggleBrowserNotif) {
   toggleBrowserNotif.addEventListener('change', async () => {
     if (!toggleBrowserNotif.checked) {
       try { localStorage.setItem('mailflux_browser_notif', '0'); } catch (e) {}
+      syncNotifTogglesUI();
       showToast('Browser alerts turned off');
       return;
     }
     if (typeof Notification === 'undefined') {
       toggleBrowserNotif.checked = false;
+      syncNotifTogglesUI();
       return showToast('Desktop notifications are not supported on this browser.');
     }
     if (Notification.permission === 'default') {
@@ -4319,6 +4378,12 @@ if (toggleBrowserNotif) {
     }
     try { localStorage.setItem('mailflux_browser_notif', '1'); } catch (e) {}
     syncNotifTogglesUI();
+    showDesktopNotification(
+      'Coveset alerts enabled',
+      'You will receive a desktop alert when new mail arrives.',
+      null,
+      `coveset-enabled-${Date.now()}`
+    );
     showToast('Browser alerts enabled');
   });
 }

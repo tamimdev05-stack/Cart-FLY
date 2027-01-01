@@ -859,10 +859,13 @@
                     <div class="settings-row-title">Browser desktop alert</div>
                     <div class="settings-row-desc" id="notifPermStatus">Show a system notification when a new email arrives.</div>
                   </div>
-                  <label class="mf-toggle">
-                    <input type="checkbox" id="toggleBrowserNotif" checked />
-                    <span class="mf-toggle-slider"></span>
-                  </label>
+                  <div class="settings-btn-group">
+                    <button type="button" id="btnTestBrowserNotif" class="settings-outline-btn settings-sm-btn">Test</button>
+                    <label class="mf-toggle">
+                      <input type="checkbox" id="toggleBrowserNotif" />
+                      <span class="mf-toggle-slider"></span>
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1611,6 +1614,6 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.68"></script>
+  <script src="/app.js?v=5.69"></script>
 </body>
 </html>
