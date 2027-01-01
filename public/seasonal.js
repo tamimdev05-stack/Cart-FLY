@@ -201,23 +201,9 @@
       var el = document.getElementById(id);
       if (el) el.remove();
     });
-    document.querySelectorAll('.s-motif, .coveset-season-pill').forEach(function (el) { el.remove(); });
+    document.querySelectorAll('.s-motif').forEach(function (el) { el.remove(); });
     delete document.documentElement.dataset.season;
     activeSeason = null;
-  }
-
-  function appendBrandPill(seasonId) {
-    var meta = getSeasonMeta(seasonId);
-    if (!meta) return;
-    var targets = document.querySelectorAll('.mf-nav-brand, .mf-header .mf-brand');
-    targets.forEach(function (host) {
-      if (host.querySelector('.coveset-season-pill')) return;
-      var pill = document.createElement('span');
-      pill.className = 'coveset-season-pill';
-      pill.setAttribute('aria-label', meta.label + ' season');
-      pill.innerHTML = meta.icon + '<span>' + meta.label + '</span>';
-      host.appendChild(pill);
-    });
   }
 
   function createDecor(seasonId) {
@@ -585,7 +571,6 @@
     activeSeason = seasonId;
     document.documentElement.dataset.season = seasonId;
     createDecor(seasonId);
-    appendBrandPill(seasonId);
     startCanvas(seasonId);
   }
 

@@ -216,39 +216,6 @@ html[data-theme="light"] .s-motif {
   animation: s-sway 6.1s ease-in-out infinite reverse;
 }
 
-/* Minimal seasonal pill beside brand */
-.coveset-season-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 8px;
-  margin-left: 8px;
-  border-radius: 999px;
-  border: 1px solid var(--s-edge);
-  background: color-mix(in srgb, var(--s-glow-a) 75%, var(--mf-surface, #ffffff));
-  color: var(--s-accent-dark);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  vertical-align: middle;
-  pointer-events: none;
-  user-select: none;
-}
-
-html[data-theme="light"] .coveset-season-pill {
-  color: var(--s-accent);
-  background: color-mix(in srgb, var(--s-glow-a) 68%, #ffffff);
-}
-
-.coveset-season-pill svg {
-  width: 11px;
-  height: 11px;
-  flex-shrink: 0;
-}
-
 @keyframes s-sway {
   0%, 100% { transform: rotate(-2.8deg); }
   50% { transform: rotate(2.8deg); }
@@ -263,12 +230,6 @@ html[data-theme="light"] .coveset-season-pill {
 @media (max-height: 760px) and (min-width: 769px) {
   .s-lights-bar { top: 53px; }
   .s-motif-top-right, .s-motif-top-left { top: 52px; }
-}
-
-@media (max-width: 1140px) {
-  .coveset-season-pill {
-    display: none !important;
-  }
 }
 
 @media (max-width: 768px) {
