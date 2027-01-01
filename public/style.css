@@ -11674,3 +11674,46 @@ html[data-theme="dark"] .pro-tool-chip.is-err {
   padding: 6px 10px !important;
   font-size: 12.5px !important;
 }
+
+/* =====================================================================
+ * v5.75: Ultimate Badge (Coveset Business Tier)
+ * ===================================================================== */
+.coveset-ultimate-badge,
+.mf-nav-pro-btn.is-ultimate,
+.mf-sidebar-pro-card.is-ultimate .mf-sidebar-pro-price,
+.count-pill.is-ultimate,
+.mobile-drawer-badge.is-ultimate {
+  background: linear-gradient(135deg, #f3d27a 0%, #c89b2c 100%) !important;
+  color: #171204 !important;
+  border: 1px solid rgba(212, 168, 56, 0.62) !important;
+  box-shadow: 0 2px 10px rgba(212, 168, 56, 0.22) !important;
+}
+
+.coveset-ultimate-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+.coveset-ultimate-badge.hidden {
+  display: none !important;
+}
+
+.mf-nav-pro-btn.is-ultimate {
+  font-weight: 800 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+  font-size: 11px !important;
+}
+
+.mf-sidebar-pro-card.is-ultimate {
+  border-color: rgba(212, 168, 56, 0.55) !important;
+}

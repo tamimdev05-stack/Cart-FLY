@@ -411,6 +411,13 @@ html[data-theme="dark"] .pricing-card.featured {
   margin-bottom: 12px;
 }
 
+.pricing-badge-ultimate {
+  background: linear-gradient(135deg, #f3d27a 0%, #c89b2c 100%);
+  color: #171204;
+  border: 1px solid rgba(212, 168, 56, 0.55);
+  box-shadow: 0 2px 10px rgba(212, 168, 56, 0.25);
+}
+
 .pricing-tier {
   font-size: 20px;
   font-weight: 750;

@@ -1706,34 +1706,47 @@ function renderActiveSession() {
       settingsUpgradeLink.textContent = isBiz ? 'View plan' : (isPro ? 'Manage / Business' : 'Upgrade to Pro');
     }
   }
+  const settingsUltimateChip = document.getElementById('settingsUltimateChip');
+  if (settingsUltimateChip) settingsUltimateChip.classList.toggle('hidden', !isBiz);
+  const dropdownUltimateBadge = document.getElementById('dropdownUltimateBadge');
+  if (dropdownUltimateBadge) dropdownUltimateBadge.classList.toggle('hidden', !isBiz);
+
   const navUpgradeProBtn = document.getElementById('navUpgradeProBtn');
   const navUpgradeProLabel = document.getElementById('navUpgradeProLabel');
   if (navUpgradeProBtn && navUpgradeProLabel) {
-    navUpgradeProBtn.classList.toggle('is-pro', isPro);
-    navUpgradeProLabel.textContent = isPro ? 'Pro' : 'Upgrade';
-    navUpgradeProBtn.title = isPro ? 'Coveset Pro active' : 'Upgrade to Coveset Pro ($5/mo)';
+    navUpgradeProBtn.classList.toggle('is-pro', isPro && !isBiz);
+    navUpgradeProBtn.classList.toggle('is-ultimate', isBiz);
+    navUpgradeProLabel.textContent = isBiz ? 'Ultimate' : (isPro ? 'Pro' : 'Upgrade');
+    navUpgradeProBtn.title = isBiz ? 'Coveset Business (Ultimate) active' : (isPro ? 'Coveset Pro active' : 'Upgrade to Coveset Pro ($5/mo)');
   }
   const dropdownProLabel = document.getElementById('dropdownProLabel');
   const dropdownProPill = document.getElementById('dropdownProPill');
   if (dropdownProLabel && dropdownProPill) {
-    dropdownProLabel.textContent = isPro ? 'Coveset Pro' : 'Upgrade to Pro';
-    dropdownProPill.textContent = isPro ? 'Active' : '$5/mo';
+    dropdownProLabel.textContent = isBiz ? 'Coveset Business' : (isPro ? 'Coveset Pro' : 'Upgrade to Pro');
+    dropdownProPill.textContent = isBiz ? 'Ultimate' : (isPro ? 'Active' : '$5/mo');
+    dropdownProPill.classList.toggle('is-ultimate', isBiz);
   }
   const sidebarProCard = document.getElementById('sidebarProCard');
+  const sidebarProTitle = document.getElementById('sidebarProTitle');
   const sidebarProPrice = document.getElementById('sidebarProPrice');
   const sidebarProSub = document.getElementById('sidebarProSub');
   if (sidebarProCard && sidebarProPrice && sidebarProSub) {
-    sidebarProCard.classList.toggle('is-pro', isPro);
-    sidebarProPrice.textContent = isPro ? 'Active' : '$5/mo';
-    sidebarProSub.textContent = isPro
-      ? '15 MB files · 1-year history enabled'
-      : '15 MB files · 1-year history · Priority support';
+    sidebarProCard.classList.toggle('is-pro', isPro && !isBiz);
+    sidebarProCard.classList.toggle('is-ultimate', isBiz);
+    if (sidebarProTitle) sidebarProTitle.textContent = isBiz ? 'Coveset Business' : 'Coveset Pro';
+    sidebarProPrice.textContent = isBiz ? 'Ultimate' : (isPro ? 'Active' : '$5/mo');
+    sidebarProSub.textContent = isBiz
+      ? '25 MB files · 3 domains · 50 aliases'
+      : (isPro
+        ? '15 MB files · 1-year history enabled'
+        : '15 MB files · 1-year history · Priority support');
   }
   const mobileDrawerProLabel = document.getElementById('mobileDrawerProLabel');
   const mobileDrawerProBadge = document.getElementById('mobileDrawerProBadge');
   if (mobileDrawerProLabel && mobileDrawerProBadge) {
-    mobileDrawerProLabel.textContent = isPro ? 'Coveset Pro' : 'Upgrade to Pro';
-    mobileDrawerProBadge.textContent = isPro ? 'Active' : '$5';
+    mobileDrawerProLabel.textContent = isBiz ? 'Coveset Business' : (isPro ? 'Coveset Pro' : 'Upgrade to Pro');
+    mobileDrawerProBadge.textContent = isBiz ? 'Ultimate' : (isPro ? 'Active' : '$5');
+    mobileDrawerProBadge.classList.toggle('is-ultimate', isBiz);
   }
 
   // Workspace View

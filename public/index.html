@@ -150,7 +150,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="/boot.js?v=5.58"></script>
-  <link rel="stylesheet" href="/style.css?v=5.74">
+  <link rel="stylesheet" href="/style.css?v=5.75">
   <link rel="stylesheet" href="/seasonal.css?v=5.72">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -249,6 +249,7 @@
                   <span class="dropdown-status-badge">
                     <span class="status-dot"></span> Active
                   </span>
+                  <span id="dropdownUltimateBadge" class="coveset-ultimate-badge hidden">Ultimate</span>
                   <button type="button" id="btnUploadAvatar" class="avatar-text-action">Upload photo</button>
                   <button type="button" id="btnRemoveAvatar" class="avatar-text-action avatar-remove hidden">Remove</button>
                 </div>
@@ -1089,7 +1090,7 @@
               <div class="settings-card">
                 <div class="settings-row-between">
                   <div>
-                    <div class="settings-row-title">Plan: <span id="settingsPlanBadge">Free</span></div>
+                    <div class="settings-row-title">Plan: <span id="settingsPlanBadge">Free</span> <span id="settingsUltimateChip" class="coveset-ultimate-badge hidden">Ultimate</span></div>
                     <div class="settings-row-desc" id="settingsPlanDesc">5 MB attachments, 60-day rolling retention, up to 3 saved accounts.</div>
                   </div>
                   <a href="/pricing" id="settingsUpgradeLink" class="settings-outline-btn" style="text-decoration:none;display:inline-flex;align-items:center;">Upgrade to Pro</a>
@@ -1748,7 +1749,7 @@
     </div>
   </aside>
 
-  <script src="/app.js?v=5.74"></script>
+  <script src="/app.js?v=5.75"></script>
   <script src="/pro-tools.js?v=5.74" defer></script>
   <script src="/seasonal.js?v=5.73" defer></script>
 </body>
