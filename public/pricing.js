@@ -4,6 +4,11 @@
     monthly: 'pri_01mb6q7dsr751bxg4ekzprrb7a',
     annual: 'pri_01mb6q7rh7r3yn9xn6n14kfm5m'
   };
+  // Add Paddle Business ($15/mo, $144/yr) price IDs here once created in Paddle Dashboard
+  var BUSINESS_PRICE_IDS = {
+    monthly: '',
+    annual: ''
+  };
 
   var selectedCycle = 'monthly';
   var currentAccount = null;
@@ -14,19 +19,24 @@
   var priceAmount = document.getElementById('proPriceAmount');
   var pricePeriod = document.getElementById('proPricePeriod');
   var priceAlt = document.getElementById('proPriceAlt');
+  var bizPriceAmount = document.getElementById('bizPriceAmount');
+  var bizPricePeriod = document.getElementById('bizPricePeriod');
+  var bizPriceAlt = document.getElementById('bizPriceAlt');
   var btnUpgrade = document.getElementById('btnUpgradePro');
+  var btnUpgradeBiz = document.getElementById('btnUpgradeBusiness');
   var statusNote = document.getElementById('pricingActionStatus');
+  var bizStatusNote = document.getElementById('bizActionStatus');
 
-  function setStatus(text, isError) {
-    if (!statusNote) return;
+  function setStatus(el, text, isError) {
+    if (!el) return;
     if (!text) {
-      statusNote.textContent = '';
-      statusNote.hidden = true;
+      el.textContent = '';
+      el.hidden = true;
       return;
     }
-    statusNote.textContent = text;
-    statusNote.className = 'pricing-action-status' + (isError ? ' is-error' : '');
-    statusNote.hidden = false;
+    el.textContent = text;
+    el.className = 'pricing-action-status' + (isError ? ' is-error' : '');
+    el.hidden = false;
   }
 
   function renderCycle() {
@@ -46,6 +56,13 @@
         ? 'Equivalent to $4 / month (save 20%)'
         : 'Or $48 / year (save 20%)';
     }
+    if (bizPriceAmount) bizPriceAmount.textContent = isAnnual ? '$144' : '$15';
+    if (bizPricePeriod) bizPricePeriod.textContent = isAnnual ? ' / year' : ' / month';
+    if (bizPriceAlt) {
+      bizPriceAlt.textContent = isAnnual
+        ? 'Equivalent to $12 / month (save 20%)'
+        : 'Or $144 / year (save 20%)';
+    }
   }
 
   function initPaddle() {
@@ -58,7 +75,7 @@
         token: PADDLE_CLIENT_TOKEN,
         eventCallback: function (ev) {
           if (ev && ev.name === 'checkout.completed') {
-            setStatus('Payment received! Your Coveset Pro plan will activate within a moment.', false);
+            setStatus(statusNote, 'Payment received! Your plan will activate within a moment.', false);
           }
         }
       });
@@ -75,12 +92,16 @@
       .then(function (data) {
         if (data && data.authenticated && data.account && data.account.address) {
           currentAccount = data.account;
-          if (currentAccount.plan === 'pro' && btnUpgrade) {
+          if (currentAccount.plan === 'business') {
+            if (btnUpgradeBiz) { btnUpgradeBiz.textContent = 'Business active'; btnUpgradeBiz.disabled = true; }
+            if (btnUpgrade) { btnUpgrade.textContent = 'Included in Business'; btnUpgrade.disabled = true; }
+            setStatus(bizStatusNote, 'Your mailbox ' + currentAccount.address + ' is on Coveset Business.', false);
+          } else if (currentAccount.plan === 'pro' && btnUpgrade) {
             btnUpgrade.textContent = 'Pro plan active';
             btnUpgrade.disabled = true;
-            setStatus('Your mailbox ' + currentAccount.address + ' is already on Coveset Pro.', false);
+            setStatus(statusNote, 'Your mailbox ' + currentAccount.address + ' is already on Coveset Pro.', false);
           } else {
-            setStatus('Upgrading mailbox: ' + currentAccount.address, false);
+            setStatus(statusNote, 'Upgrading mailbox: ' + currentAccount.address, false);
           }
         }
       })
@@ -102,16 +123,14 @@
 
   if (btnUpgrade) {
     btnUpgrade.addEventListener('click', function () {
-      setStatus('', false);
+      setStatus(statusNote, '', false);
       if (!currentAccount || !currentAccount.address) {
-        setStatus('Please sign in to your @coveset.com mailbox first so Pro links directly to your account.', true);
-        window.setTimeout(function () {
-          window.location.href = '/signin';
-        }, 900);
+        setStatus(statusNote, 'Please sign in to your @coveset.com mailbox first so Pro links directly to your account.', true);
+        window.setTimeout(function () { window.location.href = '/signin'; }, 900);
         return;
       }
       if (!initPaddle()) {
-        setStatus('Checkout could not load right now. Please refresh or disable blockers for cdn.paddle.com.', true);
+        setStatus(statusNote, 'Checkout could not load right now. Please refresh or disable blockers for cdn.paddle.com.', true);
         return;
       }
       var priceId = PRICE_IDS[selectedCycle] || PRICE_IDS.monthly;
@@ -127,8 +146,38 @@
           }
         });
       } catch (e) {
-        setStatus('Could not open checkout. Please try again in a moment.', true);
+        setStatus(statusNote, 'Could not open checkout. Please try again in a moment.', true);
       }
+    });
+  }
+
+  if (btnUpgradeBiz) {
+    btnUpgradeBiz.addEventListener('click', function () {
+      var bizPriceId = BUSINESS_PRICE_IDS[selectedCycle] || BUSINESS_PRICE_IDS.monthly;
+      if (bizPriceId) {
+        if (!currentAccount || !currentAccount.address) {
+          setStatus(bizStatusNote, 'Please sign in first so Business links to your mailbox.', true);
+          window.setTimeout(function () { window.location.href = '/signin'; }, 900);
+          return;
+        }
+        if (!initPaddle()) {
+          setStatus(bizStatusNote, 'Checkout could not load right now. Please refresh.', true);
+          return;
+        }
+        window.Paddle.Checkout.open({
+          items: [{ priceId: bizPriceId, quantity: 1 }],
+          customer: { email: currentAccount.address },
+          customData: { accountEmail: currentAccount.address },
+          settings: {
+            displayMode: 'overlay',
+            theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+            locale: 'en'
+          }
+        });
+        return;
+      }
+      setStatus(bizStatusNote, 'Business ($15/mo) onboarding is open via support@coveset.com while Paddle Business checkout activates.', false);
+      window.location.href = 'mailto:support@coveset.com?subject=Coveset%20Business%20Plan%20(%2415%2Fmo)';
     });
   }
 

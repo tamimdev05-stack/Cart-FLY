@@ -22,7 +22,7 @@ database_name = "mailflux-db"
 database_id = "fa88ce72-ce89-470c-a7a0-63ea0dee636f"
 
 [triggers]
-crons = ["0 3 * * *"]
+crons = ["0 3 * * *", "*/5 * * * *"]
 
 [[r2_buckets]]
 binding = "MAIL_R2"

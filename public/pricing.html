@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/info.css?v=5.62">
+  <link rel="stylesheet" href="/info.css?v=5.74">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -53,6 +53,12 @@
           "@type": "Offer",
           "name": "Coveset Pro Annual",
           "price": "48",
+          "priceCurrency": "USD"
+        },
+        {
+          "@type": "Offer",
+          "name": "Coveset Business Monthly",
+          "price": "15",
           "priceCurrency": "USD"
         }
       ]
@@ -103,12 +109,13 @@
             <li>30-day Drafts auto-save &amp; 15-day Sent attachment storage</li>
             <li>Sender blocklist &amp; 6-digit OTP password recovery</li>
             <li>Switch up to 3 saved accounts in one browser</li>
+            <li>Scheduled Send (up to 5 pending emails)</li>
           </ul>
           <a href="/create" class="info-btn-secondary pricing-cta">Create free mailbox</a>
         </article>
 
         <article class="pricing-card featured">
-          <div class="pricing-badge">Pro SaaS Plan</div>
+          <div class="pricing-badge">Most Popular</div>
           <div class="pricing-tier">Coveset Pro</div>
           <div class="pricing-cycle-toggle" role="group" aria-label="Billing cycle">
             <button type="button" id="billMonthlyBtn" class="pricing-cycle-btn active" aria-pressed="true">Monthly</button>
@@ -116,19 +123,39 @@
           </div>
           <div class="pricing-price"><span id="proPriceAmount" class="pricing-amount">$5</span><span id="proPricePeriod"> / month</span></div>
           <p class="pricing-alt" id="proPriceAlt">Or $48 / year (save 20%)</p>
-          <p class="pricing-desc">Built for freelancers, founders, and power users who need higher sending limits and longer email history.</p>
+          <p class="pricing-desc">Built for freelancers, founders, and power users who need privacy aliases and longer history.</p>
           <ul class="pricing-list">
             <li>Everything included in the Free plan</li>
-            <li>Expanded outbound sending quota &amp; priority delivery</li>
-            <li>Extended message &amp; attachment retention (up to 1 year)</li>
-            <li>Larger email attachments (up to 15 MB per email)</li>
-            <li>Unlimited saved mailbox switching in workspace</li>
+            <li>10 Hide-My-Email aliases (pause spam in 1 click)</li>
+            <li>Custom email signature auto-appended on send</li>
+            <li>Scheduled Send (up to 50 pending emails)</li>
+            <li>Extended retention (up to 1 year) &amp; 15 MB files</li>
+            <li>Unlimited saved mailbox switching</li>
             <li>No &ldquo;Sent with Coveset&rdquo; email footer</li>
-            <li>Custom priority support via support@coveset.com</li>
           </ul>
           <button type="button" id="btnUpgradePro" class="info-btn-primary pricing-cta">Upgrade to Pro</button>
           <p id="pricingActionStatus" class="pricing-action-status" role="status" hidden></p>
           <p class="pricing-subnote">Secure checkout via Paddle. Cancel anytime.</p>
+        </article>
+
+        <article class="pricing-card">
+          <div class="pricing-badge">Custom Domain</div>
+          <div class="pricing-tier">Coveset Business</div>
+          <div class="pricing-price"><span id="bizPriceAmount" class="pricing-amount">$15</span><span id="bizPricePeriod"> / month</span></div>
+          <p class="pricing-alt" id="bizPriceAlt">Or $144 / year (save 20%)</p>
+          <p class="pricing-desc">For freelancers, studios, and small teams running branded mail on their own domain.</p>
+          <ul class="pricing-list">
+            <li>Everything included in Coveset Pro</li>
+            <li>Up to 3 custom domains (you@yourbrand.com)</li>
+            <li>Built-in DNS ownership, MX &amp; SPF verification</li>
+            <li>50 Hide-My-Email aliases</li>
+            <li>Scheduled Send (up to 100 pending emails)</li>
+            <li>Larger email attachments (up to 25 MB per email)</li>
+            <li>Priority onboarding &amp; support</li>
+          </ul>
+          <button type="button" id="btnUpgradeBusiness" class="info-btn-secondary pricing-cta">Get Business</button>
+          <p id="bizActionStatus" class="pricing-action-status" role="status" hidden></p>
+          <p class="pricing-subnote">Custom domain onboarding included.</p>
         </article>
       </div>
 
@@ -165,6 +192,6 @@
   </div>
   <script src="/info.js?v=5.42"></script>
   <script src="https://cdn.paddle.com/paddle/v2/paddle.js" defer></script>
-  <script src="/pricing.js?v=5.62" defer></script>
+  <script src="/pricing.js?v=5.74" defer></script>
 </body>
 </html>

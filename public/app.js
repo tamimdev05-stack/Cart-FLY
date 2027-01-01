@@ -1692,14 +1692,18 @@ function renderActiveSession() {
   const settingsPlanBadge = document.getElementById('settingsPlanBadge');
   const settingsPlanDesc = document.getElementById('settingsPlanDesc');
   const settingsUpgradeLink = document.getElementById('settingsUpgradeLink');
-  const isPro = Boolean(currentAccount && (currentAccount.plan === 'pro' || (currentAccount.billing && currentAccount.billing.plan === 'pro')));
+  const curPlan = (currentAccount && ((currentAccount.billing && currentAccount.billing.plan) || currentAccount.plan)) || 'free';
+  const isBiz = curPlan === 'business';
+  const isPro = curPlan === 'pro' || isBiz;
   if (settingsPlanBadge && settingsPlanDesc) {
-    settingsPlanBadge.textContent = isPro ? 'Coveset Pro' : 'Free';
-    settingsPlanDesc.textContent = isPro
-      ? '15 MB attachments, 1-year retention, unlimited saved accounts, and priority support.'
-      : '5 MB attachments, 60-day rolling retention, up to 3 saved accounts.';
+    settingsPlanBadge.textContent = isBiz ? 'Coveset Business' : (isPro ? 'Coveset Pro' : 'Free');
+    settingsPlanDesc.textContent = isBiz
+      ? '25 MB attachments, 50 aliases, 3 custom domains, custom signature, 1-year retention.'
+      : (isPro
+        ? '15 MB attachments, 10 aliases, custom signature, 1-year retention, priority support.'
+        : '5 MB attachments, 60-day rolling retention, up to 3 saved accounts.');
     if (settingsUpgradeLink) {
-      settingsUpgradeLink.textContent = isPro ? 'View plan' : 'Upgrade to Pro';
+      settingsUpgradeLink.textContent = isBiz ? 'View plan' : (isPro ? 'Manage / Business' : 'Upgrade to Pro');
     }
   }
   const navUpgradeProBtn = document.getElementById('navUpgradeProBtn');
@@ -2641,6 +2645,13 @@ function renderMessageDetails(msg) {
     const bccList = (msg.isSent && Array.isArray(msg.bcc)) ? msg.bcc.map(c => c && c.address).filter(Boolean) : [];
     readerBccAddress.textContent = bccList.join(', ');
     readerBccLine.classList.toggle('hidden', bccList.length === 0);
+  }
+  const readerAliasLine = document.getElementById('readerAliasLine');
+  const readerAliasAddress = document.getElementById('readerAliasAddress');
+  if (readerAliasLine && readerAliasAddress) {
+    const via = msg.viaAlias || '';
+    readerAliasAddress.textContent = via;
+    readerAliasLine.classList.toggle('hidden', !via);
   }
   messageDate.textContent = msg.createdAt ? new Date(msg.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
@@ -4102,6 +4113,7 @@ function switchSettingsTab(tab = 'general') {
     general: 'settingsPanelGeneral',
     security: 'settingsPanelSecurity',
     blocklist: 'settingsPanelBlocklist',
+    pro: 'settingsPanelProTools',
     account: 'settingsPanelAccount'
   };
   Object.entries(map).forEach(([k, id]) => {
@@ -4109,6 +4121,9 @@ function switchSettingsTab(tab = 'general') {
     if (el) el.classList.toggle('active', k === tab);
   });
   if (tab === 'blocklist') loadBlocklist();
+  if (tab === 'pro' && window.CovesetProTools && typeof window.CovesetProTools.loadAll === 'function') {
+    window.CovesetProTools.loadAll();
+  }
 }
 
 function openSettingsPage(tab = 'general', updateUrl = true) {

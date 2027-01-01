@@ -375,8 +375,15 @@ const PADDLE_PRO_PRODUCT_ID = 'pro_01mb6q6r3171zzgq80syxryywf';
 const PADDLE_PRO_MONTHLY_PRICE_ID = 'pri_01mb6q7dsr751bxg4ekzprrb7a';
 const PADDLE_PRO_ANNUAL_PRICE_ID = 'pri_01mb6q7rh7r3yn9xn6n14kfm5m';
 const PADDLE_PRO_PRICE_IDS = new Set([PADDLE_PRO_MONTHLY_PRICE_ID, PADDLE_PRO_ANNUAL_PRICE_ID]);
+// Add Paddle Business ($15/mo, $144/yr) price IDs here once created in Paddle Dashboard
+const PADDLE_BUSINESS_PRICE_IDS = new Set([]);
+const BUSINESS_EMAIL_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB on Business plan
 const PADDLE_ACTIVE_STATUSES = new Set(['active', 'trialing']);
-const PRO_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // 1 year retention for active Pro mailboxes
+const PRO_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // 1 year retention for active Pro/Business mailboxes
+
+function isPaidPlan(plan) {
+  return plan === 'pro' || plan === 'business';
+}
 
 async function ensureSubscriptionsTable(env) {
   if (!env.MAIL_DB) return false;
@@ -399,19 +406,77 @@ async function ensureSubscriptionsTable(env) {
   }
 }
 
+async function ensureProToolsTables(env) {
+  if (!env.MAIL_DB) return false;
+  try {
+    await env.MAIL_DB.prepare(`
+      CREATE TABLE IF NOT EXISTS email_aliases (
+        id TEXT PRIMARY KEY,
+        user_email TEXT NOT NULL,
+        alias_address TEXT NOT NULL UNIQUE,
+        label TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        received_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    `).run();
+    await env.MAIL_DB.prepare(`
+      CREATE TABLE IF NOT EXISTS scheduled_emails (
+        id TEXT PRIMARY KEY,
+        user_email TEXT NOT NULL,
+        to_addr TEXT NOT NULL,
+        cc_addr TEXT,
+        bcc_addr TEXT,
+        subject TEXT NOT NULL,
+        text_body TEXT,
+        html_body TEXT,
+        attachments_json TEXT,
+        send_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        error TEXT,
+        created_at TEXT NOT NULL,
+        sent_at TEXT
+      )
+    `).run();
+    await env.MAIL_DB.prepare(`
+      CREATE TABLE IF NOT EXISTS custom_domains (
+        id TEXT PRIMARY KEY,
+        user_email TEXT NOT NULL,
+        domain TEXT NOT NULL UNIQUE,
+        verify_token TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        dns_txt_ok INTEGER NOT NULL DEFAULT 0,
+        dns_mx_ok INTEGER NOT NULL DEFAULT 0,
+        dns_spf_ok INTEGER NOT NULL DEFAULT 0,
+        last_checked_at INTEGER,
+        verified_at TEXT,
+        created_at TEXT NOT NULL
+      )
+    `).run();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function buildBillingSummary(row) {
   const status = row && row.status ? String(row.status).toLowerCase() : 'inactive';
-  const isPro = Boolean(row && row.plan === 'pro' && PADDLE_ACTIVE_STATUSES.has(status));
-  const plan = isPro ? 'pro' : 'free';
+  const rawPlan = row && row.plan ? String(row.plan).toLowerCase() : 'free';
+  const activePaid = Boolean(PADDLE_ACTIVE_STATUSES.has(status) && (rawPlan === 'pro' || rawPlan === 'business'));
+  const plan = activePaid ? rawPlan : 'free';
+  const limits = plan === 'business'
+    ? { maxAttachmentBytes: BUSINESS_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null, maxAliases: 50, maxScheduled: 100, customSignature: true, maxCustomDomains: 3 }
+    : (plan === 'pro'
+      ? { maxAttachmentBytes: PRO_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null, maxAliases: 10, maxScheduled: 50, customSignature: true, maxCustomDomains: 0 }
+      : { maxAttachmentBytes: MAX_EMAIL_ATTACHMENT_BYTES, retentionDays: 60, maxSavedAccounts: 3, maxAliases: 0, maxScheduled: 5, customSignature: false, maxCustomDomains: 0 });
   return {
     plan,
-    status: isPro ? status : (row ? status : 'free'),
+    status: activePaid ? status : (row ? status : 'free'),
     priceId: row ? (row.price_id || null) : null,
     subscriptionId: row ? (row.paddle_subscription_id || null) : null,
     currentPeriodEnd: row ? (row.current_period_end || null) : null,
-    limits: isPro
-      ? { maxAttachmentBytes: PRO_EMAIL_ATTACHMENT_BYTES, retentionDays: 365, maxSavedAccounts: null }
-      : { maxAttachmentBytes: MAX_EMAIL_ATTACHMENT_BYTES, retentionDays: 60, maxSavedAccounts: 3 }
+    limits
   };
 }
 
@@ -434,13 +499,431 @@ async function getActiveProEmailSet(env) {
   try {
     await ensureSubscriptionsTable(env);
     const res = await env.MAIL_DB.prepare(
-      "SELECT user_email FROM subscriptions WHERE plan = 'pro' AND status IN ('active', 'trialing')"
+      "SELECT user_email FROM subscriptions WHERE plan IN ('pro', 'business') AND status IN ('active', 'trialing')"
     ).all();
     for (const r of (res?.results || [])) {
       if (r && r.user_email) proSet.add(String(r.user_email).trim().toLowerCase());
     }
   } catch (e) {}
   return proSet;
+}
+
+function escapeBasicHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function randomShortToken(len = 4) {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const buf = new Uint8Array(len);
+  crypto.getRandomValues(buf);
+  let out = '';
+  for (let i = 0; i < len; i++) out += chars[buf[i] % chars.length];
+  return out;
+}
+
+function isValidCustomDomain(raw) {
+  const d = String(raw || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/\.$/, '');
+  if (!d || d.length > 253) return '';
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d)) return '';
+  if (ALLOWED_DOMAINS.includes(d) || d.endsWith('.coveset.com') || d.endsWith('.mailflux.online') || d.endsWith('.freelancingaid.online')) return '';
+  return d;
+}
+
+async function queryDohRecords(name, type) {
+  try {
+    const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`, {
+      headers: { Accept: 'application/dns-json' }
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data.Answer) ? data.Answer : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function verifyCustomDomainDns(domain, verifyToken) {
+  const [txtVerify, mxAns, txtRoot] = await Promise.all([
+    queryDohRecords(`_coveset-verify.${domain}`, 'TXT'),
+    queryDohRecords(domain, 'MX'),
+    queryDohRecords(domain, 'TXT')
+  ]);
+  const expected = `coveset-verify=${verifyToken}`;
+  const dnsTxtOk = txtVerify.some(r => String(r.data || '').replace(/"/g, '').includes(expected));
+  const dnsMxOk = mxAns.some(r => /mx\.cloudflare\.net|coveset\.com/i.test(String(r.data || '')));
+  const dnsSpfOk = txtRoot.some(r => {
+    const val = String(r.data || '').replace(/"/g, '').toLowerCase();
+    return val.includes('v=spf1') && (val.includes('mx.cloudflare.net') || val.includes('brevo') || val.includes('coveset.com'));
+  });
+  return { dnsTxtOk, dnsMxOk, dnsSpfOk };
+}
+
+async function deleteScheduledAttachmentsR2(env, schedId) {
+  if (!env.MAIL_R2 || !schedId) return;
+  try {
+    const list = await env.MAIL_R2.list({ prefix: `scheduled_atts/${schedId}/` });
+    for (const obj of (list?.objects || [])) {
+      await env.MAIL_R2.delete(obj.key).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+async function deliverOutboundEmail(env, senderAddress, params, ctx) {
+  const { parsedTo, parsedCc, parsedBcc, subject, text, html, outgoingAttachments, clientIp = 'cron', clientCountry = 'unknown' } = params;
+  const senderBilling = await getAccountBilling(env, senderAddress);
+  const paidSender = isPaidPlan(senderBilling.plan);
+
+  const cleanSubject = (typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 200) : '(No Subject)';
+  const cleanText = typeof text === 'string' ? text.slice(0, 50000) : '';
+  const cleanHtml = typeof html === 'string' ? sanitizeOutboundHtml(html.slice(0, 200000)) : '';
+
+  const senderHandle = senderAddress.split('@')[0] || 'User';
+  const senderDisplayName = `${senderHandle} (${senderAddress})`;
+
+  let bodyHtml = cleanHtml
+    ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#171717;">${cleanHtml}</div>`
+    : (cleanText ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${cleanText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
+  let bodyText = cleanText || cleanSubject;
+
+  // Custom Email Signature (Pro & Business only)
+  if (paidSender) {
+    try {
+      const rawAcc = await env.MAIL_KV.get(`acc:${senderAddress}`);
+      const acc = rawAcc ? JSON.parse(rawAcc) : null;
+      const sig = acc && acc.signature;
+      if (sig && sig.enabled) {
+        const sigHtml = sig.html ? sanitizeOutboundHtml(String(sig.html).slice(0, 4000)) : '';
+        const sigText = sig.text ? String(sig.text).slice(0, 1000).trim() : '';
+        if (sigHtml) {
+          bodyHtml = `${bodyHtml}<div style="margin-top:20px;padding-top:12px;border-top:1px solid #e5e5e3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;line-height:1.5;color:#404040;">${sigHtml}</div>`;
+        } else if (sigText) {
+          bodyHtml = `${bodyHtml}<div style="margin-top:20px;padding-top:12px;border-top:1px solid #e5e5e3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;line-height:1.5;color:#404040;white-space:pre-wrap;">${escapeBasicHtml(sigText)}</div>`;
+        }
+        if (sigText) {
+          bodyText = `${bodyText}\n\n--\n${sigText}`;
+        }
+      }
+    } catch (sigErr) {}
+  }
+
+  // Built-in growth footer for Free accounts (automatically removed on active Pro/Business)
+  const outboundHtml = paidSender
+    ? bodyHtml
+    : `${bodyHtml}<div style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e5e3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:12px;color:#737373;">Sent with <a href="https://coveset.com/?utm_source=email_footer&amp;utm_medium=product" style="color:#171717;text-decoration:none;font-weight:600;" target="_blank" rel="noopener noreferrer">Coveset</a></div>`;
+  const outboundText = paidSender
+    ? bodyText
+    : `${bodyText}\n\n--\nSent with Coveset (https://coveset.com/?utm_source=email_footer&utm_medium=product)`;
+
+  const outgoingAttMeta = outgoingAttachments.map(({ id, filename, contentType, size }) => ({ id, filename, contentType, size }));
+  const brevoSenderEmail = senderAddress.endsWith('@coveset.com')
+    ? senderAddress
+    : (env.BREVO_SENDER_EMAIL || 'noreply@coveset.com');
+  const brevoPayload = {
+    sender: { name: senderDisplayName, email: brevoSenderEmail },
+    replyTo: { name: senderDisplayName, email: senderAddress },
+    to: parsedTo.valid.map(email => ({ email })),
+    subject: cleanSubject,
+    htmlContent: outboundHtml,
+    textContent: outboundText
+  };
+  if (parsedCc.valid.length > 0) brevoPayload.cc = parsedCc.valid.map(email => ({ email }));
+  if (parsedBcc.valid.length > 0) brevoPayload.bcc = parsedBcc.valid.map(email => ({ email }));
+  if (outgoingAttachments.length > 0) {
+    brevoPayload.attachment = outgoingAttachments.map(a => ({ name: a.filename, content: a.base64 }));
+  }
+
+  let sentProvider = null;
+  let providerMessageId = '';
+  let sendErrorMsg = '';
+
+  // 1. Primary: Native Cloudflare Email Sending binding
+  if (env.EMAIL && typeof env.EMAIL.send === 'function') {
+    try {
+      const cfMsg = {
+        from: { email: senderAddress, name: senderHandle },
+        to: parsedTo.valid.length === 1 ? parsedTo.valid[0] : parsedTo.valid,
+        replyTo: senderAddress,
+        subject: cleanSubject,
+        text: outboundText,
+        html: outboundHtml
+      };
+      if (parsedCc.valid.length > 0) cfMsg.cc = parsedCc.valid.length === 1 ? parsedCc.valid[0] : parsedCc.valid;
+      if (parsedBcc.valid.length > 0) cfMsg.bcc = parsedBcc.valid.length === 1 ? parsedBcc.valid[0] : parsedBcc.valid;
+      if (outgoingAttachments.length > 0) {
+        cfMsg.attachments = outgoingAttachments.map(a => ({
+          content: a.base64,
+          filename: a.filename,
+          type: a.contentType || 'application/octet-stream',
+          disposition: 'attachment'
+        }));
+      }
+      const cfResult = await env.EMAIL.send(cfMsg);
+      providerMessageId = (cfResult && cfResult.messageId) || '';
+      sentProvider = 'cloudflare';
+    } catch (cfErr) {
+      sendErrorMsg = (cfErr && (cfErr.message || cfErr.code)) || 'Cloudflare Email Sending failed';
+    }
+  }
+
+  // 2. Fallback: Brevo API
+  if (!sentProvider && env.BREVO_API_KEY) {
+    try {
+      const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': env.BREVO_API_KEY,
+          'content-type': 'application/json',
+          'accept': 'application/json'
+        },
+        body: JSON.stringify(brevoPayload)
+      });
+      const brevoData = await brevoRes.json().catch(() => ({}));
+      if (brevoRes.ok) {
+        providerMessageId = brevoData.messageId || '';
+        sentProvider = 'brevo';
+      } else {
+        sendErrorMsg = brevoData.message || sendErrorMsg || 'Brevo failed to deliver message';
+      }
+    } catch (brevoErr) {
+      sendErrorMsg = (brevoErr && brevoErr.message) || sendErrorMsg || 'Brevo network error';
+    }
+  }
+
+  // 3. Fallback: Resend API
+  if (!sentProvider && env.RESEND_API_KEY) {
+    try {
+      const resendFrom = senderAddress.endsWith('@coveset.com')
+        ? `${senderDisplayName} <${senderAddress}>`
+        : `${senderDisplayName} <${env.RESEND_SENDER_EMAIL || 'noreply@coveset.com'}>`;
+      const resendPayload = {
+        from: resendFrom,
+        to: parsedTo.valid,
+        reply_to: senderAddress,
+        subject: cleanSubject,
+        text: outboundText,
+        html: outboundHtml
+      };
+      if (parsedCc.valid.length > 0) resendPayload.cc = parsedCc.valid;
+      if (parsedBcc.valid.length > 0) resendPayload.bcc = parsedBcc.valid;
+      if (outgoingAttachments.length > 0) {
+        resendPayload.attachments = outgoingAttachments.map(a => ({ filename: a.filename, content: a.base64 }));
+      }
+      const resendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(resendPayload)
+      });
+      const resendData = await resendRes.json().catch(() => ({}));
+      if (resendRes.ok && resendData.id) {
+        providerMessageId = String(resendData.id);
+        sentProvider = 'resend';
+      } else {
+        sendErrorMsg = resendData.message || resendData.error?.message || sendErrorMsg || 'Resend failed to deliver message';
+      }
+    } catch (resendErr) {
+      sendErrorMsg = (resendErr && resendErr.message) || sendErrorMsg || 'Resend network error';
+    }
+  }
+
+  if (!sentProvider) {
+    return { ok: false, error: sendErrorMsg || 'Outbound email provider is not configured.' };
+  }
+
+  const sentTs = Date.now();
+  const sentMsgId = `sent_${sentTs}_${Math.random().toString(36).substring(2, 7)}`;
+  const sentAttExpiresAt = outgoingAttMeta.length > 0 ? new Date(sentTs + SENT_ATTACHMENT_RETENTION_MS).toISOString() : null;
+  const sentRecord = {
+    id: sentMsgId,
+    to: parsedTo.valid.map(address => ({ address })),
+    cc: parsedCc.valid.map(address => ({ address })),
+    bcc: parsedBcc.valid.map(address => ({ address })),
+    from: { address: senderAddress, name: senderHandle },
+    subject: cleanSubject,
+    intro: bodyText.substring(0, 100),
+    text: bodyText,
+    html: [bodyHtml],
+    attachments: outgoingAttMeta,
+    hasAttachments: outgoingAttMeta.length > 0,
+    attachmentCount: outgoingAttMeta.length,
+    attachmentsExpiresAt: sentAttExpiresAt,
+    attachmentsExpired: false,
+    clientIp,
+    clientCountry,
+    createdAt: new Date(sentTs).toISOString(),
+    timestamp: sentTs,
+    isSent: true,
+    seen: true
+  };
+
+  try {
+    let storedSentInR2 = false;
+    if (env.MAIL_R2) {
+      try {
+        for (const att of outgoingAttachments) {
+          await env.MAIL_R2.put(`attachments/${sentMsgId}/${att.id}`, att.bytes, {
+            httpMetadata: { contentType: getSafeDownloadMime(att.contentType) },
+            customMetadata: { filename: att.filename }
+          });
+        }
+        await env.MAIL_R2.put(`bodies/${sentMsgId}.json`, JSON.stringify({
+          text: bodyText,
+          html: [bodyHtml],
+          cc: sentRecord.cc,
+          bcc: sentRecord.bcc,
+          attachments: outgoingAttMeta,
+          attachmentsExpiresAt: sentAttExpiresAt,
+          attachmentsExpired: false
+        }), { httpMetadata: { contentType: 'application/json' } });
+        storedSentInR2 = true;
+      } catch (r2Err) {}
+    }
+
+    let storedSentInD1 = false;
+    if (env.MAIL_DB) {
+      try {
+        await env.MAIL_DB.prepare(
+          'INSERT OR REPLACE INTO messages (id, recipient, folder, from_json, to_json, subject, intro, text_body, html_json, raw_mime, seen, created_at, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)'
+        ).bind(
+          sentMsgId,
+          senderAddress,
+          'sent',
+          JSON.stringify(sentRecord.from),
+          JSON.stringify(sentRecord.to),
+          sentRecord.subject,
+          sentRecord.intro,
+          storedSentInR2 ? '' : bodyText,
+          storedSentInR2 ? '[]' : JSON.stringify([bodyHtml]),
+          '',
+          sentRecord.createdAt,
+          sentRecord.timestamp
+        ).run();
+        storedSentInD1 = true;
+      } catch (d1Err) {}
+    }
+
+    if (!storedSentInD1 && !storedSentInR2) {
+      await env.MAIL_KV.put(`body:${sentMsgId}`, JSON.stringify(sentRecord), { expirationTtl: 86400 * 60 });
+    }
+
+    const sentMeta = {
+      id: sentMsgId,
+      to: sentRecord.to,
+      cc: sentRecord.cc,
+      bcc: sentRecord.bcc,
+      from: sentRecord.from,
+      subject: sentRecord.subject,
+      intro: sentRecord.intro,
+      createdAt: sentRecord.createdAt,
+      timestamp: sentRecord.timestamp,
+      hasAttachments: outgoingAttMeta.length > 0,
+      attachmentCount: outgoingAttMeta.length,
+      attachmentsExpiresAt: sentAttExpiresAt,
+      isSent: true,
+      seen: true
+    };
+    const sentKey = `sent:${senderAddress}`;
+    let currentSent = [];
+    const rawSent = await env.MAIL_KV.get(sentKey);
+    if (rawSent) currentSent = JSON.parse(rawSent);
+    currentSent = [sentMeta, ...currentSent.filter(m => m.id !== sentMsgId)].slice(0, 100);
+    await env.MAIL_KV.put(sentKey, JSON.stringify(currentSent));
+
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(syncMailboxToGoogleDriveServer(env, senderAddress).catch(() => {}));
+    }
+  } catch (e) {
+    console.warn('Failed to record sent email:', e);
+  }
+
+  return { ok: true, provider: sentProvider, messageId: providerMessageId || sentMsgId, sentRecord };
+}
+
+async function hydrateScheduledAttachments(env, schedRow) {
+  let metaList = [];
+  try { metaList = JSON.parse(schedRow.attachments_json || '[]'); } catch (e) {}
+  if (!Array.isArray(metaList) || metaList.length === 0) return [];
+  const out = [];
+  for (const m of metaList) {
+    if (!m || !m.id) continue;
+    if (m.contentBase64) {
+      const bytes = base64ToUint8(m.contentBase64);
+      out.push({ id: m.id, filename: m.filename, contentType: m.contentType || 'application/octet-stream', size: bytes.byteLength, bytes, base64: uint8ToBase64(bytes) });
+    } else if (env.MAIL_R2) {
+      const obj = await env.MAIL_R2.get(`scheduled_atts/${schedRow.id}/${m.id}`);
+      if (!obj) continue;
+      const bytes = new Uint8Array(await obj.arrayBuffer());
+      out.push({ id: m.id, filename: m.filename, contentType: m.contentType || 'application/octet-stream', size: bytes.byteLength, bytes, base64: uint8ToBase64(bytes) });
+    }
+  }
+  return out;
+}
+
+async function dispatchScheduledRow(env, row, ctx) {
+  const claim = await env.MAIL_DB.prepare(
+    "UPDATE scheduled_emails SET status = 'sending' WHERE id = ? AND status = 'pending'"
+  ).bind(row.id).run();
+  if (!claim || !claim.meta || claim.meta.changes === 0) {
+    return { ok: false, skipped: true };
+  }
+  try {
+    const outgoingAttachments = await hydrateScheduledAttachments(env, row);
+    const parsedTo = parseRecipientList(row.to_addr || '');
+    const parsedCc = parseRecipientList(row.cc_addr || '');
+    const parsedBcc = parseRecipientList(row.bcc_addr || '');
+    if (parsedTo.valid.length === 0) {
+      throw new Error('No valid To recipient');
+    }
+    const result = await deliverOutboundEmail(env, String(row.user_email || '').toLowerCase(), {
+      parsedTo,
+      parsedCc,
+      parsedBcc,
+      subject: row.subject || '(No Subject)',
+      text: row.text_body || '',
+      html: row.html_body || '',
+      outgoingAttachments,
+      clientIp: 'scheduled',
+      clientCountry: 'XX'
+    }, ctx);
+    if (!result.ok) {
+      await env.MAIL_DB.prepare(
+        "UPDATE scheduled_emails SET status = 'failed', error = ? WHERE id = ?"
+      ).bind(String(result.error || 'Delivery failed').slice(0, 300), row.id).run();
+      return { ok: false, error: result.error };
+    }
+    await env.MAIL_DB.prepare(
+      "UPDATE scheduled_emails SET status = 'sent', sent_at = ?, error = NULL WHERE id = ?"
+    ).bind(new Date().toISOString(), row.id).run();
+    await deleteScheduledAttachmentsR2(env, row.id);
+    return { ok: true, provider: result.provider, messageId: result.messageId, sentRecord: result.sentRecord };
+  } catch (e) {
+    await env.MAIL_DB.prepare(
+      "UPDATE scheduled_emails SET status = 'failed', error = ? WHERE id = ?"
+    ).bind(String(e?.message || 'Scheduled send error').slice(0, 300), row.id).run();
+    return { ok: false, error: e?.message || 'Scheduled send error' };
+  }
+}
+
+async function processDueScheduledEmails(env, ctx) {
+  if (!env.MAIL_DB) return 0;
+  try {
+    await ensureProToolsTables(env);
+    const nowTs = Date.now();
+    const res = await env.MAIL_DB.prepare(
+      "SELECT * FROM scheduled_emails WHERE status = 'pending' AND send_at <= ? ORDER BY send_at ASC LIMIT 15"
+    ).bind(nowTs).all();
+    let sent = 0;
+    for (const row of (res?.results || [])) {
+      const r = await dispatchScheduledRow(env, row, ctx);
+      if (r.ok) sent++;
+    }
+    return sent;
+  } catch (e) {
+    console.warn('Scheduled queue error:', e && e.message);
+    return 0;
+  }
 }
 
 async function verifyPaddleWebhookSignature(rawBody, sigHeader, secret) {
@@ -1813,8 +2296,9 @@ export default {
         timestamp
       };
 
-      // 1. Identify all recipient mailboxes for this email (To, CC, BCC, Envelope, Forwarded headers, Plus-Addressing)
+      // 1. Identify all recipient mailboxes for this email (To, CC, BCC, Envelope, Forwarded headers, Plus-Addressing, Aliases, Custom Domains)
       const targetRecipients = new Set();
+      const customDomainCandidates = [];
       const addRecipientCandidate = (addr) => {
         const cl = extractCleanEmail(addr);
         if (!cl) return;
@@ -1826,6 +2310,8 @@ export default {
             const baseLocal = localPart.split('+')[0];
             if (baseLocal) targetRecipients.add(`${baseLocal}@${domainPart}`);
           }
+        } else if (cl.includes('@')) {
+          customDomainCandidates.push(cl);
         }
       };
 
@@ -1839,18 +2325,70 @@ export default {
         const hdrVal = message.headers.get(hdrName);
         if (hdrVal) {
           extractAllDomainEmails(hdrVal).forEach(addRecipientCandidate);
+          const customMatches = hdrVal.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}/g) || [];
+          customMatches.forEach(e => addRecipientCandidate(e));
         }
       }
 
-      // 2. Verify recipient accounts exist (NEVER accept/store mail for nonexistent or disabled mailboxes)
+      // 2. Verify recipient accounts exist (supports Hide-My-Email aliases & verified Business custom domains)
       const validRecipients = [];
+      const aliasViaMap = new Map();
+      const seenOwnerSet = new Set();
+      const resolvedCandidates = [];
+
+      if (env.MAIL_DB && customDomainCandidates.length > 0) {
+        try {
+          await ensureProToolsTables(env);
+          const uniqueCustomDoms = Array.from(new Set(customDomainCandidates.map(e => e.split('@')[1]).filter(Boolean))).slice(0, 10);
+          for (const cDom of uniqueCustomDoms) {
+            const dRow = await env.MAIL_DB.prepare(
+              "SELECT user_email FROM custom_domains WHERE domain = ? AND status IN ('verified', 'active') LIMIT 1"
+            ).bind(cDom).first();
+            if (dRow && dRow.user_email) {
+              const matchedAddr = customDomainCandidates.find(e => e.endsWith(`@${cDom}`)) || cDom;
+              resolvedCandidates.push({ owner: String(dRow.user_email).toLowerCase(), viaAlias: matchedAddr });
+            }
+          }
+        } catch (cdErr) {}
+      }
+
       for (const rcpt of targetRecipients) {
+        resolvedCandidates.push({ owner: rcpt, viaAlias: null });
+      }
+
+      for (const cand of resolvedCandidates) {
+        let rcpt = cand.owner;
+        let viaAlias = cand.viaAlias;
         let accRaw = null;
         try {
           accRaw = await env.MAIL_KV.get(`acc:${rcpt}`);
         } catch (accErr) {}
+
+        // If no direct mailbox matches, check Hide-My-Email email_aliases table
+        if (!accRaw && env.MAIL_DB && !viaAlias) {
+          try {
+            await ensureProToolsTables(env);
+            const aliasRow = await env.MAIL_DB.prepare(
+              'SELECT id, user_email, enabled FROM email_aliases WHERE alias_address = ? LIMIT 1'
+            ).bind(rcpt).first();
+            if (aliasRow) {
+              if (!aliasRow.enabled) {
+                console.log(`⛔ Rejected inbound email for paused alias: ${rcpt}`);
+                continue;
+              }
+              viaAlias = rcpt;
+              rcpt = String(aliasRow.user_email || '').trim().toLowerCase();
+              accRaw = await env.MAIL_KV.get(`acc:${rcpt}`);
+              if (accRaw) {
+                env.MAIL_DB.prepare('UPDATE email_aliases SET received_count = received_count + 1, updated_at = ? WHERE id = ?')
+                  .bind(Date.now(), aliasRow.id).run().catch(() => {});
+              }
+            }
+          } catch (alErr) {}
+        }
+
         if (!accRaw) {
-          console.log(`⛔ Rejected inbound email for nonexistent mailbox: ${rcpt}`);
+          console.log(`⛔ Rejected inbound email for nonexistent mailbox: ${cand.owner}`);
           continue;
         }
         try {
@@ -1862,6 +2400,7 @@ export default {
         } catch (parseAccErr) {
           continue;
         }
+        if (seenOwnerSet.has(rcpt)) continue;
 
         // Check recipient's Sender Blocklist before accepting mail
         try {
@@ -1890,6 +2429,8 @@ export default {
           }
         } catch (blErr) {}
 
+        seenOwnerSet.add(rcpt);
+        if (viaAlias) aliasViaMap.set(rcpt, viaAlias);
         validRecipients.push(rcpt);
       }
 
@@ -1963,7 +2504,8 @@ export default {
         // Merge with authoritative inbox
         const inboxKey = `inbox:${rcpt}`;
         const currentInbox = await getAuthoritativeInbox(env, rcpt);
-        const updatedInbox = [metadata, ...currentInbox.filter(m => m.id !== msgId)]
+        const rcptMeta = aliasViaMap.has(rcpt) ? { ...metadata, viaAlias: aliasViaMap.get(rcpt) } : metadata;
+        const updatedInbox = [rcptMeta, ...currentInbox.filter(m => m.id !== msgId)]
           .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
           .slice(0, 1000);
         await env.MAIL_KV.put(inboxKey, JSON.stringify(updatedInbox));
@@ -2091,13 +2633,15 @@ export default {
 
           if (accountExists) {
             const periodEnd = data?.current_billing_period?.ends_at || null;
+            const hasValidBizPrice = Boolean(priceId && PADDLE_BUSINESS_PRICE_IDS.has(priceId));
             const hasValidProPrice = Boolean(priceId && PADDLE_PRO_PRICE_IDS.has(priceId));
+            const matchedPlan = hasValidBizPrice ? 'business' : (hasValidProPrice ? 'pro' : null);
             let status = null;
             let plan = null;
             if (eventType === 'subscription.created' || eventType === 'subscription.activated' || eventType === 'subscription.updated' || eventType === 'subscription.resumed') {
               status = String(data.status || '').toLowerCase();
               if (status) {
-                plan = (PADDLE_ACTIVE_STATUSES.has(status) && hasValidProPrice) ? 'pro' : 'free';
+                plan = (PADDLE_ACTIVE_STATUSES.has(status) && matchedPlan) ? matchedPlan : 'free';
               }
             } else if (eventType === 'subscription.paused') {
               status = 'paused';
@@ -2107,13 +2651,13 @@ export default {
               plan = 'free';
             } else if (eventType === 'transaction.completed') {
               const txStatus = String(data.status || '').toLowerCase();
-              if ((txStatus === 'completed' || txStatus === 'paid') && hasValidProPrice && subId) {
+              if ((txStatus === 'completed' || txStatus === 'paid') && matchedPlan && subId) {
                 status = 'active';
-                plan = 'pro';
+                plan = matchedPlan;
               }
             }
             if (status && plan) {
-              // Prevent a different Paddle customer from hijacking or canceling an active Pro account
+              // Prevent a different Paddle customer from hijacking or canceling an active Pro/Business account
               let allowWrite = true;
               try {
                 const currentRow = await env.MAIL_DB.prepare(
@@ -2121,7 +2665,7 @@ export default {
                 ).bind(userEmail).first();
                 if (
                   currentRow &&
-                  currentRow.plan === 'pro' &&
+                  isPaidPlan(String(currentRow.plan || '').toLowerCase()) &&
                   PADDLE_ACTIVE_STATUSES.has(String(currentRow.status || '').toLowerCase()) &&
                   currentRow.paddle_customer_id &&
                   custId &&
@@ -3226,7 +3770,7 @@ export default {
         let html = '';
         const outgoingAttachments = []; // { id, filename, contentType, size, bytes, base64 }
         const senderBilling = await getAccountBilling(env, authenticatedAddress);
-        const maxAttBytes = senderBilling.plan === 'pro' ? PRO_EMAIL_ATTACHMENT_BYTES : MAX_EMAIL_ATTACHMENT_BYTES;
+        const maxAttBytes = (senderBilling.limits && senderBilling.limits.maxAttachmentBytes) || MAX_EMAIL_ATTACHMENT_BYTES;
         const maxAttMb = Math.round(maxAttBytes / (1024 * 1024));
 
         if (reqContentType.includes('multipart/form-data')) {
@@ -3371,293 +3915,445 @@ export default {
           }
         }
 
-        const cleanSubject = (typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 200) : '(No Subject)';
-        const cleanText = typeof text === 'string' ? text.slice(0, 50000) : '';
-        const cleanHtml = typeof html === 'string' ? sanitizeOutboundHtml(html.slice(0, 200000)) : '';
+        console.log('Outbound email request', { from: authenticatedAddress, to: parsedTo.valid, ccCount: parsedCc.valid.length, bccCount: parsedBcc.valid.length, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
 
-        const senderAddress = authenticatedAddress;
-        const senderHandle = senderAddress.split('@')[0] || 'User';
-        const senderDisplayName = `${senderHandle} (${senderAddress})`;
+        const delivered = await deliverOutboundEmail(env, authenticatedAddress, {
+          parsedTo,
+          parsedCc,
+          parsedBcc,
+          subject,
+          text,
+          html,
+          outgoingAttachments,
+          clientIp,
+          clientCountry
+        }, ctx);
 
-        const safeHtml = cleanHtml
-          ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#171717;">${cleanHtml}</div>`
-          : (cleanText ? `<div style="font-family:sans-serif;white-space:pre-wrap;line-height:1.6;">${cleanText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : '<p></p>');
-
-        // Built-in growth footer for Free accounts (automatically removed on active Coveset Pro)
-        const isProSender = senderBilling && senderBilling.plan === 'pro';
-        const outboundHtml = isProSender
-          ? safeHtml
-          : `${safeHtml}<div style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e5e3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:12px;color:#737373;">Sent with <a href="https://coveset.com/?utm_source=email_footer&amp;utm_medium=product" style="color:#171717;text-decoration:none;font-weight:600;" target="_blank" rel="noopener noreferrer">Coveset</a></div>`;
-        const outboundText = isProSender
-          ? (cleanText || cleanSubject)
-          : `${cleanText || cleanSubject}\n\n--\nSent with Coveset (https://coveset.com/?utm_source=email_footer&utm_medium=product)`;
-
-        const brevoSenderEmail = senderAddress.endsWith('@coveset.com')
-          ? senderAddress
-          : (env.BREVO_SENDER_EMAIL || 'noreply@coveset.com');
-        const brevoPayload = {
-          sender: {
-            name: senderDisplayName,
-            email: brevoSenderEmail
-          },
-          replyTo: {
-            name: senderDisplayName,
-            email: senderAddress
-          },
-          to: parsedTo.valid.length ? parsedTo.valid.map(email => ({ email })) : [],
-          subject: cleanSubject,
-          htmlContent: outboundHtml,
-          textContent: outboundText
-        };
-        if (parsedCc.valid.length > 0) {
-          brevoPayload.cc = parsedCc.valid.map(email => ({ email }));
-        }
-        if (parsedBcc.valid.length > 0) {
-          brevoPayload.bcc = parsedBcc.valid.map(email => ({ email }));
-        }
-        if (outgoingAttachments.length > 0) {
-          brevoPayload.attachment = outgoingAttachments.map(a => ({
-            name: a.filename,
-            content: a.base64
-          }));
-        }
-
-        console.log('Outbound email request', { from: senderAddress, to: parsedTo.valid, ccCount: parsedCc.valid.length, bccCount: parsedBcc.valid.length, attachments: outgoingAttachments.length, ip: clientIp, country: clientCountry });
-
-        let sentProvider = null;
-        let providerMessageId = '';
-        let sendErrorMsg = '';
-
-        // 1. Primary: Native Cloudflare Email Sending binding (authenticated @coveset.com)
-        if (env.EMAIL && typeof env.EMAIL.send === 'function') {
-          try {
-            const cfMsg = {
-              from: { email: senderAddress, name: senderHandle },
-              to: parsedTo.valid.length === 1 ? parsedTo.valid[0] : parsedTo.valid,
-              replyTo: senderAddress,
-              subject: cleanSubject,
-              text: outboundText,
-              html: outboundHtml
-            };
-            if (parsedCc.valid.length > 0) {
-              cfMsg.cc = parsedCc.valid.length === 1 ? parsedCc.valid[0] : parsedCc.valid;
-            }
-            if (parsedBcc.valid.length > 0) {
-              cfMsg.bcc = parsedBcc.valid.length === 1 ? parsedBcc.valid[0] : parsedBcc.valid;
-            }
-            if (outgoingAttachments.length > 0) {
-              cfMsg.attachments = outgoingAttachments.map(a => ({
-                content: a.base64,
-                filename: a.filename,
-                type: a.contentType || 'application/octet-stream',
-                disposition: 'attachment'
-              }));
-            }
-            const cfResult = await env.EMAIL.send(cfMsg);
-            providerMessageId = (cfResult && cfResult.messageId) || '';
-            sentProvider = 'cloudflare';
-          } catch (cfErr) {
-            sendErrorMsg = (cfErr && (cfErr.message || cfErr.code)) || 'Cloudflare Email Sending failed';
-            console.warn('CF Email Sending failed, attempting Brevo fallback:', cfErr && cfErr.code, sendErrorMsg);
-          }
-        }
-
-        // 2. Fallback: Brevo API (only if CF binding unavailable/rejected and BREVO_API_KEY is configured)
-        if (!sentProvider && env.BREVO_API_KEY) {
-          try {
-            const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-              method: 'POST',
-              headers: {
-                'api-key': env.BREVO_API_KEY,
-                'content-type': 'application/json',
-                'accept': 'application/json'
-              },
-              body: JSON.stringify(brevoPayload)
-            });
-
-            const brevoData = await brevoRes.json().catch(() => ({}));
-            if (brevoRes.ok) {
-              providerMessageId = brevoData.messageId || '';
-              sentProvider = 'brevo';
-            } else {
-              sendErrorMsg = brevoData.message || sendErrorMsg || 'Brevo failed to deliver message';
-              console.warn('Brevo failed, attempting Resend fallback:', brevoRes.status, sendErrorMsg);
-            }
-          } catch (brevoErr) {
-            sendErrorMsg = (brevoErr && brevoErr.message) || sendErrorMsg || 'Brevo network error';
-            console.warn('Brevo exception, attempting Resend fallback:', sendErrorMsg);
-          }
-        }
-
-        // 3. Fallback: Resend API (100/day, 3,000/mo free) when RESEND_API_KEY is configured
-        if (!sentProvider && env.RESEND_API_KEY) {
-          try {
-            const resendFrom = senderAddress.endsWith('@coveset.com')
-              ? `${senderDisplayName} <${senderAddress}>`
-              : `${senderDisplayName} <${env.RESEND_SENDER_EMAIL || 'noreply@coveset.com'}>`;
-            const resendPayload = {
-              from: resendFrom,
-              to: parsedTo.valid,
-              reply_to: senderAddress,
-              subject: cleanSubject,
-              text: outboundText,
-              html: outboundHtml
-            };
-            if (parsedCc.valid.length > 0) resendPayload.cc = parsedCc.valid;
-            if (parsedBcc.valid.length > 0) resendPayload.bcc = parsedBcc.valid;
-            if (outgoingAttachments.length > 0) {
-              resendPayload.attachments = outgoingAttachments.map(a => ({
-                filename: a.filename,
-                content: a.base64
-              }));
-            }
-            const resendRes = await fetch('https://api.resend.com/emails', {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${env.RESEND_API_KEY}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify(resendPayload)
-            });
-            const resendData = await resendRes.json().catch(() => ({}));
-            if (resendRes.ok && resendData.id) {
-              providerMessageId = String(resendData.id);
-              sentProvider = 'resend';
-            } else {
-              sendErrorMsg = resendData.message || resendData.error?.message || sendErrorMsg || 'Resend failed to deliver message';
-              console.warn('Resend failed:', resendRes.status, sendErrorMsg);
-            }
-          } catch (resendErr) {
-            sendErrorMsg = (resendErr && resendErr.message) || sendErrorMsg || 'Resend network error';
-            console.warn('Resend exception:', sendErrorMsg);
-          }
-        }
-
-        if (!sentProvider) {
+        if (!delivered.ok) {
           return jsonResponse({
             success: false,
-            error: sendErrorMsg || 'Outbound email provider is not configured.'
+            error: delivered.error || 'Outbound email provider is not configured.'
           }, 502);
-        }
-
-        // Store sent message in KV
-        const sentTs = Date.now();
-        const sentMsgId = `sent_${sentTs}_${Math.random().toString(36).substring(2, 7)}`;
-        const sentAttExpiresAt = outgoingAttMeta.length > 0 ? new Date(sentTs + SENT_ATTACHMENT_RETENTION_MS).toISOString() : null;
-        const sentRecord = {
-          id: sentMsgId,
-          to: parsedTo.valid.map(address => ({ address })),
-          cc: parsedCc.valid.map(address => ({ address })),
-          bcc: parsedBcc.valid.map(address => ({ address })),
-          from: { address: senderAddress, name: senderHandle },
-          subject: cleanSubject,
-          intro: cleanText.substring(0, 100),
-          text: cleanText,
-          html: [safeHtml],
-          attachments: outgoingAttMeta,
-          hasAttachments: outgoingAttMeta.length > 0,
-          attachmentCount: outgoingAttMeta.length,
-          attachmentsExpiresAt: sentAttExpiresAt,
-          attachmentsExpired: false,
-          clientIp,
-          clientCountry,
-          createdAt: new Date(sentTs).toISOString(),
-          timestamp: sentTs,
-          isSent: true,
-          seen: true
-        };
-
-        try {
-          let storedSentInR2 = false;
-          if (env.MAIL_R2) {
-            try {
-              for (const att of outgoingAttachments) {
-                await env.MAIL_R2.put(`attachments/${sentMsgId}/${att.id}`, att.bytes, {
-                  httpMetadata: { contentType: getSafeDownloadMime(att.contentType) },
-                  customMetadata: { filename: att.filename }
-                });
-              }
-              await env.MAIL_R2.put(`bodies/${sentMsgId}.json`, JSON.stringify({
-                text: cleanText,
-                html: [safeHtml],
-                cc: sentRecord.cc,
-                bcc: sentRecord.bcc,
-                attachments: outgoingAttMeta,
-                attachmentsExpiresAt: sentAttExpiresAt,
-                attachmentsExpired: false
-              }), { httpMetadata: { contentType: 'application/json' } });
-              storedSentInR2 = true;
-            } catch (r2Err) {}
-          }
-
-          let storedSentInD1 = false;
-          if (env.MAIL_DB) {
-            try {
-              await env.MAIL_DB.prepare(
-                'INSERT OR REPLACE INTO messages (id, recipient, folder, from_json, to_json, subject, intro, text_body, html_json, raw_mime, seen, created_at, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)'
-              ).bind(
-                sentMsgId,
-                authenticatedAddress,
-                'sent',
-                JSON.stringify(sentRecord.from),
-                JSON.stringify(sentRecord.to),
-                sentRecord.subject,
-                sentRecord.intro,
-                storedSentInR2 ? '' : cleanText,
-                storedSentInR2 ? '[]' : JSON.stringify([safeHtml]),
-                '',
-                sentRecord.createdAt,
-                sentRecord.timestamp
-              ).run();
-              storedSentInD1 = true;
-            } catch (d1Err) {}
-          }
-
-          if (!storedSentInD1 && !storedSentInR2) {
-            await env.MAIL_KV.put(`body:${sentMsgId}`, JSON.stringify(sentRecord), { expirationTtl: 86400 * 60 });
-          }
-
-          const sentMeta = {
-            id: sentMsgId,
-            to: sentRecord.to,
-            cc: sentRecord.cc,
-            bcc: sentRecord.bcc,
-            from: sentRecord.from,
-            subject: sentRecord.subject,
-            intro: sentRecord.intro,
-            createdAt: sentRecord.createdAt,
-            timestamp: sentRecord.timestamp,
-            hasAttachments: outgoingAttMeta.length > 0,
-            attachmentCount: outgoingAttMeta.length,
-            attachmentsExpiresAt: sentAttExpiresAt,
-            isSent: true,
-            seen: true
-          };
-          const sentKey = `sent:${authenticatedAddress}`;
-          let currentSent = [];
-          const rawSent = await env.MAIL_KV.get(sentKey);
-          if (rawSent) currentSent = JSON.parse(rawSent);
-          currentSent = [sentMeta, ...currentSent.filter(m => m.id !== sentMsgId)].slice(0, 100);
-          await env.MAIL_KV.put(sentKey, JSON.stringify(currentSent));
-          // Delivery to internal mailboxes now goes strictly through the authenticated email pipeline (no blind duplicate copy into inbox:*)
-
-          if (ctx && typeof ctx.waitUntil === 'function') {
-            ctx.waitUntil(syncMailboxToGoogleDriveServer(env, authenticatedAddress).catch(() => {}));
-          }
-        } catch(e) {
-          console.warn('Failed to record sent/received email in KV:', e);
         }
 
         return jsonResponse({
           success: true,
-          provider: sentProvider,
-          messageId: providerMessageId || sentMsgId,
+          provider: delivered.provider,
+          messageId: delivered.messageId,
           message: 'Email delivered successfully!',
-          sentRecord
+          sentRecord: delivered.sentRecord
         });
       }
 
-      // 8. Sent Messages (List)
+      // 7B. Email Aliases (Hide-My-Email, Pro & Business)
+      if (pathname === '/aliases' && method === 'GET') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const limit = (billing.limits && billing.limits.maxAliases) || 0;
+        let aliases = [];
+        if (env.MAIL_DB) {
+          const res = await env.MAIL_DB.prepare(
+            'SELECT id, alias_address, label, enabled, received_count, created_at FROM email_aliases WHERE user_email = ? ORDER BY updated_at DESC'
+          ).bind(authenticatedAddress).all();
+          aliases = (res?.results || []).map(r => ({
+            id: r.id,
+            address: r.alias_address,
+            label: r.label || '',
+            enabled: Boolean(r.enabled),
+            receivedCount: Number(r.received_count || 0),
+            createdAt: r.created_at
+          }));
+        }
+        return jsonResponse({ success: true, aliases, limit, plan: billing.plan });
+      }
+
+      if (pathname === '/aliases' && method === 'POST') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const limit = (billing.limits && billing.limits.maxAliases) || 0;
+        if (!isPaidPlan(billing.plan) || limit <= 0) {
+          return jsonResponse({ success: false, error: 'Hide-My-Email aliases require Coveset Pro or Business.' }, 403);
+        }
+        const cntRow = await env.MAIL_DB.prepare('SELECT COUNT(*) AS cnt FROM email_aliases WHERE user_email = ?').bind(authenticatedAddress).first();
+        if (Number(cntRow?.cnt || 0) >= limit) {
+          return jsonResponse({ success: false, error: `Alias limit reached (${limit}) for your current plan.` }, 400);
+        }
+        let body = {};
+        try { body = await request.json(); } catch (e) {}
+        const label = String(body.label || '').trim().slice(0, 60);
+        const rawPrefix = String(body.prefix || label || 'alias').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 18) || 'mail';
+        let aliasAddress = '';
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const local = `${rawPrefix}.${randomShortToken(4)}`;
+          if (RESERVED_USERNAMES.has(local) || isBlockedUsername(local)) continue;
+          const candidate = `${local}@coveset.com`;
+          const accExists = await env.MAIL_KV.get(`acc:${candidate}`);
+          if (accExists) continue;
+          const alExists = await env.MAIL_DB.prepare('SELECT id FROM email_aliases WHERE alias_address = ? LIMIT 1').bind(candidate).first();
+          if (!alExists) { aliasAddress = candidate; break; }
+        }
+        if (!aliasAddress) return jsonResponse({ success: false, error: 'Could not generate a unique alias. Try a different label.' }, 409);
+        const aliasId = `al_${Date.now()}_${randomShortToken(6)}`;
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        await env.MAIL_DB.prepare(
+          'INSERT INTO email_aliases (id, user_email, alias_address, label, enabled, received_count, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 0, ?, ?)'
+        ).bind(aliasId, authenticatedAddress, aliasAddress, label, nowIso, nowMs).run();
+        return jsonResponse({
+          success: true,
+          alias: { id: aliasId, address: aliasAddress, label, enabled: true, receivedCount: 0, createdAt: nowIso }
+        });
+      }
+
+      const aliasIdMatch = pathname.match(/^\/aliases\/([^/?]+)$/);
+      if (aliasIdMatch && (method === 'PATCH' || method === 'DELETE')) {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const aliasId = aliasIdMatch[1];
+        const row = await env.MAIL_DB.prepare('SELECT id, user_email, alias_address, label, enabled, received_count, created_at FROM email_aliases WHERE id = ? LIMIT 1').bind(aliasId).first();
+        if (!row || String(row.user_email).toLowerCase() !== authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Alias not found.' }, 404);
+        }
+        if (method === 'DELETE') {
+          await env.MAIL_DB.prepare('DELETE FROM email_aliases WHERE id = ? AND user_email = ?').bind(aliasId, authenticatedAddress).run();
+          return jsonResponse({ success: true, deleted: true });
+        }
+        let body = {};
+        try { body = await request.json(); } catch (e) {}
+        const nextEnabled = body.enabled !== undefined ? (body.enabled ? 1 : 0) : Number(row.enabled ? 1 : 0);
+        const nextLabel = body.label !== undefined ? String(body.label || '').trim().slice(0, 60) : (row.label || '');
+        await env.MAIL_DB.prepare('UPDATE email_aliases SET enabled = ?, label = ?, updated_at = ? WHERE id = ? AND user_email = ?')
+          .bind(nextEnabled, nextLabel, Date.now(), aliasId, authenticatedAddress).run();
+        return jsonResponse({
+          success: true,
+          alias: { id: row.id, address: row.alias_address, label: nextLabel, enabled: Boolean(nextEnabled), receivedCount: Number(row.received_count || 0), createdAt: row.created_at }
+        });
+      }
+
+      // 7C. Custom Email Signature (Pro & Business)
+      if (pathname === '/signature' && method === 'GET') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const rawAcc = await env.MAIL_KV.get(`acc:${authenticatedAddress}`);
+        const acc = rawAcc ? JSON.parse(rawAcc) : {};
+        const sig = acc && acc.signature ? acc.signature : { enabled: false, text: '', html: '' };
+        return jsonResponse({
+          success: true,
+          allowed: isPaidPlan(billing.plan),
+          plan: billing.plan,
+          signature: { enabled: Boolean(sig.enabled), text: String(sig.text || ''), html: String(sig.html || '') }
+        });
+      }
+
+      if (pathname === '/signature' && method === 'PUT') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        if (!isPaidPlan(billing.plan)) {
+          return jsonResponse({ success: false, error: 'Custom email signature requires Coveset Pro or Business.' }, 403);
+        }
+        let body = {};
+        try { body = await request.json(); } catch (e) { return jsonResponse({ success: false, error: 'Invalid JSON request.' }, 400); }
+        const rawAcc = await env.MAIL_KV.get(`acc:${authenticatedAddress}`);
+        if (!rawAcc) return jsonResponse({ success: false, error: 'Account not found.' }, 404);
+        const acc = JSON.parse(rawAcc);
+        const nextSig = {
+          enabled: Boolean(body.enabled),
+          text: String(body.text || '').slice(0, 1000).trim(),
+          html: body.html ? sanitizeOutboundHtml(String(body.html).slice(0, 4000)) : ''
+        };
+        acc.signature = nextSig;
+        await env.MAIL_KV.put(`acc:${authenticatedAddress}`, JSON.stringify(acc));
+        return jsonResponse({ success: true, signature: nextSig });
+      }
+
+      // 7D. Scheduled Send (Send Later, D1 queue + */5 cron)
+      if (pathname === '/scheduled' && method === 'GET') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const limit = (billing.limits && billing.limits.maxScheduled) || 5;
+        let items = [];
+        if (env.MAIL_DB) {
+          const res = await env.MAIL_DB.prepare(
+            "SELECT id, to_addr, cc_addr, bcc_addr, subject, attachments_json, send_at, status, error, created_at, sent_at FROM scheduled_emails WHERE user_email = ? AND status != 'canceled' ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'sending' THEN 1 ELSE 2 END, send_at ASC LIMIT 60"
+          ).bind(authenticatedAddress).all();
+          items = (res?.results || []).map(r => {
+            let atts = [];
+            try { atts = JSON.parse(r.attachments_json || '[]'); } catch (e) {}
+            return {
+              id: r.id,
+              to: r.to_addr,
+              cc: r.cc_addr || '',
+              bcc: r.bcc_addr || '',
+              subject: r.subject,
+              sendAt: Number(r.send_at),
+              sendAtIso: new Date(Number(r.send_at)).toISOString(),
+              status: r.status,
+              error: r.error || null,
+              hasAttachments: Array.isArray(atts) && atts.length > 0,
+              attachmentCount: Array.isArray(atts) ? atts.length : 0,
+              createdAt: r.created_at,
+              sentAt: r.sent_at || null
+            };
+          });
+        }
+        return jsonResponse({ success: true, scheduled: items, limit, plan: billing.plan });
+      }
+
+      if (pathname === '/scheduled' && method === 'POST') {
+        if (!authenticatedAddress || !isAllowedAddress(authenticatedAddress)) {
+          return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        }
+        await ensureProToolsTables(env);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const limit = (billing.limits && billing.limits.maxScheduled) || 5;
+        const maxAttBytes = (billing.limits && billing.limits.maxAttachmentBytes) || MAX_EMAIL_ATTACHMENT_BYTES;
+        const maxAttMb = Math.round(maxAttBytes / (1024 * 1024));
+        const pendingCnt = await env.MAIL_DB.prepare("SELECT COUNT(*) AS cnt FROM scheduled_emails WHERE user_email = ? AND status = 'pending'").bind(authenticatedAddress).first();
+        if (Number(pendingCnt?.cnt || 0) >= limit) {
+          return jsonResponse({ success: false, error: `Scheduled email limit reached (${limit} pending) on your current plan.` }, 400);
+        }
+        const reqCt = (request.headers.get('content-type') || '').toLowerCase();
+        let to = '', cc = '', bcc = '', subject = '', text = '', html = '', sendAtRaw = '';
+        const outgoingAttachments = [];
+        if (reqCt.includes('multipart/form-data')) {
+          const formData = await request.formData().catch(() => null);
+          if (!formData) return jsonResponse({ success: false, error: 'Invalid multipart request.' }, 400);
+          to = String(formData.get('to') || '');
+          cc = String(formData.get('cc') || '');
+          bcc = String(formData.get('bcc') || '');
+          subject = String(formData.get('subject') || '');
+          text = String(formData.get('text') || '');
+          html = String(formData.get('html') || '');
+          sendAtRaw = String(formData.get('sendAt') || '');
+          let totalBytes = 0;
+          for (const entry of formData.getAll('attachments')) {
+            if (!entry || typeof entry === 'string' || typeof entry.arrayBuffer !== 'function') continue;
+            if (outgoingAttachments.length >= MAX_EMAIL_ATTACHMENTS_COUNT) return jsonResponse({ success: false, error: `Maximum ${MAX_EMAIL_ATTACHMENTS_COUNT} attachments allowed.` }, 400);
+            const safeName = sanitizeAttachmentFilename(entry.name || 'attachment');
+            if (isBlockedAttachmentExt(safeName)) return jsonResponse({ success: false, error: `File type not allowed: ${safeName}` }, 400);
+            const bytes = new Uint8Array(await entry.arrayBuffer());
+            if (bytes.byteLength === 0) continue;
+            if (totalBytes + bytes.byteLength > maxAttBytes) return jsonResponse({ success: false, error: `Total attachment size cannot exceed ${maxAttMb} MB.` }, 413);
+            totalBytes += bytes.byteLength;
+            outgoingAttachments.push({
+              id: `att_${outgoingAttachments.length + 1}_${randomShortToken(6)}`,
+              filename: safeName,
+              contentType: String(entry.type || 'application/octet-stream').split(';')[0].trim().toLowerCase() || 'application/octet-stream',
+              size: bytes.byteLength,
+              bytes
+            });
+          }
+        } else {
+          let body = {};
+          try { body = await request.json(); } catch (e) { return jsonResponse({ success: false, error: 'Invalid JSON request.' }, 400); }
+          to = body.to || '';
+          cc = body.cc || '';
+          bcc = body.bcc || '';
+          subject = body.subject || '';
+          text = body.text || '';
+          html = body.html || '';
+          sendAtRaw = body.sendAt || '';
+        }
+        const sendAtMs = /^d+$/.test(String(sendAtRaw).trim()) ? Number(sendAtRaw) : new Date(String(sendAtRaw)).getTime();
+        const nowMs = Date.now();
+        if (!Number.isFinite(sendAtMs) || sendAtMs < nowMs + 60 * 1000) {
+          return jsonResponse({ success: false, error: 'Please pick a schedule time at least 1 minute in the future.' }, 400);
+        }
+        if (sendAtMs > nowMs + 365 * 24 * 60 * 60 * 1000) {
+          return jsonResponse({ success: false, error: 'Emails can only be scheduled up to 1 year ahead.' }, 400);
+        }
+        const parsedTo = parseRecipientList(to);
+        const parsedCc = parseRecipientList(cc);
+        const parsedBcc = parseRecipientList(bcc);
+        if (parsedTo.invalid.length > 0 || parsedTo.valid.length === 0) return jsonResponse({ success: false, error: 'Valid recipient email (To) is required.' }, 400);
+        if (parsedCc.invalid.length > 0) return jsonResponse({ success: false, error: `Invalid Cc email: ${parsedCc.invalid[0]}` }, 400);
+        if (parsedBcc.invalid.length > 0) return jsonResponse({ success: false, error: `Invalid Bcc email: ${parsedBcc.invalid[0]}` }, 400);
+        const allRcpts = Array.from(new Set([...parsedTo.valid, ...parsedCc.valid, ...parsedBcc.valid]));
+        const ownerMailboxes = (env.OWNER_MAILBOXES || 'tamim@coveset.com,admin@coveset.com,info@coveset.com,support@coveset.com,security@coveset.com,tamim@mailflux.online,tamim1@mailflux.online,tamim.hasan2005@mailflux.online').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        const blockedList = (env.BLOCKED_RECIPIENTS || 'tamim.hasan2005@gmail.com,tamim.hasan2005@12721263.brevosend.com').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        for (const rcpt of allRcpts) {
+          if (blockedList.includes(rcpt) && !ownerMailboxes.includes(authenticatedAddress)) {
+            return jsonResponse({ success: false, error: 'Sending to this recipient is not allowed.' }, 403);
+          }
+        }
+        const schedId = `sched_${nowMs}_${randomShortToken(6)}`;
+        const attMeta = [];
+        for (const att of outgoingAttachments) {
+          if (env.MAIL_R2) {
+            await env.MAIL_R2.put(`scheduled_atts/${schedId}/${att.id}`, att.bytes, {
+              httpMetadata: { contentType: getSafeDownloadMime(att.contentType, att.filename) },
+              customMetadata: { filename: att.filename }
+            });
+            attMeta.push({ id: att.id, filename: att.filename, contentType: att.contentType, size: att.size });
+          } else {
+            attMeta.push({ id: att.id, filename: att.filename, contentType: att.contentType, size: att.size, contentBase64: uint8ToBase64(att.bytes) });
+          }
+        }
+        const cleanSubject = String(subject || '').trim().slice(0, 200) || '(No Subject)';
+        const cleanText = String(text || '').slice(0, 50000);
+        const cleanHtml = html ? sanitizeOutboundHtml(String(html).slice(0, 200000)) : '';
+        const nowIso = new Date(nowMs).toISOString();
+        await env.MAIL_DB.prepare(
+          'INSERT INTO scheduled_emails (id, user_email, to_addr, cc_addr, bcc_addr, subject, text_body, html_body, attachments_json, send_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(schedId, authenticatedAddress, parsedTo.valid.join(', '), parsedCc.valid.join(', '), parsedBcc.valid.join(', '), cleanSubject, cleanText, cleanHtml, JSON.stringify(attMeta), sendAtMs, 'pending', nowIso).run();
+        return jsonResponse({
+          success: true,
+          scheduled: {
+            id: schedId, to: parsedTo.valid.join(', '), subject: cleanSubject,
+            sendAt: sendAtMs, sendAtIso: new Date(sendAtMs).toISOString(), status: 'pending',
+            hasAttachments: attMeta.length > 0, attachmentCount: attMeta.length, createdAt: nowIso
+          }
+        });
+      }
+
+      const schedSendNowMatch = pathname.match(/^\/scheduled\/([^/?]+)\/send-now$/);
+      if (schedSendNowMatch && method === 'POST') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const schedId = schedSendNowMatch[1];
+        const row = await env.MAIL_DB.prepare('SELECT * FROM scheduled_emails WHERE id = ? LIMIT 1').bind(schedId).first();
+        if (!row || String(row.user_email).toLowerCase() !== authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Scheduled email not found.' }, 404);
+        }
+        if (row.status !== 'pending') {
+          return jsonResponse({ success: false, error: `Cannot send email with status: ${row.status}` }, 400);
+        }
+        const dispatched = await dispatchScheduledRow(env, row, ctx);
+        if (!dispatched.ok) {
+          return jsonResponse({ success: false, error: dispatched.error || 'Delivery failed.' }, 502);
+        }
+        return jsonResponse({ success: true, provider: dispatched.provider, messageId: dispatched.messageId, sentRecord: dispatched.sentRecord });
+      }
+
+      const schedIdMatch = pathname.match(/^\/scheduled\/([^/?]+)$/);
+      if (schedIdMatch && method === 'DELETE') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const schedId = schedIdMatch[1];
+        const row = await env.MAIL_DB.prepare('SELECT id, user_email, status FROM scheduled_emails WHERE id = ? LIMIT 1').bind(schedId).first();
+        if (!row || String(row.user_email).toLowerCase() !== authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Scheduled email not found.' }, 404);
+        }
+        await env.MAIL_DB.prepare("UPDATE scheduled_emails SET status = 'canceled' WHERE id = ? AND user_email = ?").bind(schedId, authenticatedAddress).run();
+        await deleteScheduledAttachmentsR2(env, schedId);
+        return jsonResponse({ success: true, canceled: true });
+      }
+
+      // 7E. Custom Domains (Business $15/mo plan, DNS-over-HTTPS verification)
+      if (pathname === '/custom-domains' && method === 'GET') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const limit = (billing.limits && billing.limits.maxCustomDomains) || 0;
+        let domains = [];
+        if (env.MAIL_DB) {
+          const res = await env.MAIL_DB.prepare(
+            'SELECT id, domain, verify_token, status, dns_txt_ok, dns_mx_ok, dns_spf_ok, last_checked_at, verified_at, created_at FROM custom_domains WHERE user_email = ? ORDER BY created_at DESC'
+          ).bind(authenticatedAddress).all();
+          domains = (res?.results || []).map(r => ({
+            id: r.id,
+            domain: r.domain,
+            verifyToken: r.verify_token,
+            status: r.status,
+            dnsTxtOk: Boolean(r.dns_txt_ok),
+            dnsMxOk: Boolean(r.dns_mx_ok),
+            dnsSpfOk: Boolean(r.dns_spf_ok),
+            lastCheckedAt: r.last_checked_at ? Number(r.last_checked_at) : null,
+            verifiedAt: r.verified_at || null,
+            createdAt: r.created_at,
+            records: [
+              { type: 'TXT', host: `_coveset-verify.${r.domain}`, value: `coveset-verify=${r.verify_token}` },
+              { type: 'MX', host: '@', value: 'route1.mx.cloudflare.net (priority 41)' },
+              { type: 'MX', host: '@', value: 'route2.mx.cloudflare.net (priority 55)' },
+              { type: 'TXT', host: '@', value: 'v=spf1 include:_spf.mx.cloudflare.net include:spf.brevo.com ~all' }
+            ]
+          }));
+        }
+        return jsonResponse({ success: true, domains, limit, plan: billing.plan });
+      }
+
+      if (pathname === '/custom-domains' && method === 'POST') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const billing = await getAccountBilling(env, authenticatedAddress);
+        const limit = (billing.limits && billing.limits.maxCustomDomains) || 0;
+        if (billing.plan !== 'business' || limit <= 0) {
+          return jsonResponse({ success: false, error: 'Custom domains require the Coveset Business ($15/mo) plan.' }, 403);
+        }
+        const cntRow = await env.MAIL_DB.prepare('SELECT COUNT(*) AS cnt FROM custom_domains WHERE user_email = ?').bind(authenticatedAddress).first();
+        if (Number(cntRow?.cnt || 0) >= limit) {
+          return jsonResponse({ success: false, error: `Custom domain limit reached (${limit}) on Business plan.` }, 400);
+        }
+        let body = {};
+        try { body = await request.json(); } catch (e) { return jsonResponse({ success: false, error: 'Invalid JSON request.' }, 400); }
+        const domain = isValidCustomDomain(body.domain);
+        if (!domain) return jsonResponse({ success: false, error: 'Please enter a valid bare domain (e.g. yourbrand.com).' }, 400);
+        const exists = await env.MAIL_DB.prepare('SELECT id FROM custom_domains WHERE domain = ? LIMIT 1').bind(domain).first();
+        if (exists) return jsonResponse({ success: false, error: 'This domain is already registered on Coveset.' }, 409);
+        const id = `dom_${Date.now()}_${randomShortToken(6)}`;
+        const verifyToken = `cv_${randomShortToken(8)}${randomShortToken(8)}`;
+        const nowIso = new Date().toISOString();
+        await env.MAIL_DB.prepare(
+          'INSERT INTO custom_domains (id, user_email, domain, verify_token, status, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+        ).bind(id, authenticatedAddress, domain, verifyToken, 'pending', nowIso).run();
+        return jsonResponse({
+          success: true,
+          domain: {
+            id, domain, verifyToken, status: 'pending', dnsTxtOk: false, dnsMxOk: false, dnsSpfOk: false, createdAt: nowIso,
+            records: [
+              { type: 'TXT', host: `_coveset-verify.${domain}`, value: `coveset-verify=${verifyToken}` },
+              { type: 'MX', host: '@', value: 'route1.mx.cloudflare.net (priority 41)' },
+              { type: 'MX', host: '@', value: 'route2.mx.cloudflare.net (priority 55)' },
+              { type: 'TXT', host: '@', value: 'v=spf1 include:_spf.mx.cloudflare.net include:spf.brevo.com ~all' }
+            ]
+          }
+        });
+      }
+
+      const domVerifyMatch = pathname.match(/^\/custom-domains\/([^/?]+)\/verify$/);
+      if (domVerifyMatch && method === 'POST') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const domId = domVerifyMatch[1];
+        const row = await env.MAIL_DB.prepare('SELECT * FROM custom_domains WHERE id = ? LIMIT 1').bind(domId).first();
+        if (!row || String(row.user_email).toLowerCase() !== authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Domain not found.' }, 404);
+        }
+        const check = await verifyCustomDomainDns(row.domain, row.verify_token);
+        const nextStatus = (check.dnsTxtOk && check.dnsMxOk) ? 'active' : (check.dnsTxtOk ? 'verified' : 'pending');
+        const checkedAt = Date.now();
+        const verifiedAt = check.dnsTxtOk ? (row.verified_at || new Date(checkedAt).toISOString()) : null;
+        await env.MAIL_DB.prepare(
+          'UPDATE custom_domains SET status = ?, dns_txt_ok = ?, dns_mx_ok = ?, dns_spf_ok = ?, last_checked_at = ?, verified_at = ? WHERE id = ?'
+        ).bind(nextStatus, check.dnsTxtOk ? 1 : 0, check.dnsMxOk ? 1 : 0, check.dnsSpfOk ? 1 : 0, checkedAt, verifiedAt, domId).run();
+        return jsonResponse({
+          success: true,
+          status: nextStatus,
+          dnsTxtOk: check.dnsTxtOk,
+          dnsMxOk: check.dnsMxOk,
+          dnsSpfOk: check.dnsSpfOk,
+          lastCheckedAt: checkedAt,
+          verifiedAt
+        });
+      }
+
+      const domIdMatch = pathname.match(/^\/custom-domains\/([^/?]+)$/);
+      if (domIdMatch && method === 'DELETE') {
+        if (!authenticatedAddress) return jsonResponse({ success: false, error: 'Authentication required.' }, 401);
+        await ensureProToolsTables(env);
+        const domId = domIdMatch[1];
+        const row = await env.MAIL_DB.prepare('SELECT id, user_email FROM custom_domains WHERE id = ? LIMIT 1').bind(domId).first();
+        if (!row || String(row.user_email).toLowerCase() !== authenticatedAddress) {
+          return jsonResponse({ success: false, error: 'Domain not found.' }, 404);
+        }
+        await env.MAIL_DB.prepare('DELETE FROM custom_domains WHERE id = ? AND user_email = ?').bind(domId, authenticatedAddress).run();
+        return jsonResponse({ success: true, deleted: true });
+      }
+
+            // 8. Sent Messages (List)
       if (pathname === '/sent' && method === 'GET') {
         if (!authenticatedAddress) {
           return jsonResponse({ success: false, error: 'Authorization header required.' }, 401);
@@ -4361,6 +5057,13 @@ export default {
   // -------------------------------------------------------------
   async scheduled(event, rawEnv, ctx) {
     const env = createSmartEnv(rawEnv);
+    const cronExpr = event && event.cron ? String(event.cron) : '';
+    try {
+      await processDueScheduledEmails(env, ctx);
+    } catch (qErr) {
+      console.warn('Scheduled email dispatch error:', qErr && qErr.message);
+    }
+    if (cronExpr === '*/5 * * * *') return;
     const RETENTION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
     const cutoffTs = Date.now() - RETENTION_MS;
     const rlCutoffTs = Date.now() - (24 * 60 * 60 * 1000); // 1 day for rate limit keys
