@@ -19,6 +19,7 @@
 - [Pricing](https://coveset.com/pricing): Free plan vs Coveset Pro ($5/month or $48/year) with secure Paddle checkout.
 - [Guides](https://coveset.com/guides): Practical guides on minimalist webmail, email privacy, and fast workflows.
 - [Best Minimalist Webmail for Focus and Speed in 2027](https://coveset.com/guides/minimalist-webmail): Criteria for calm, fast webmail workspaces and honest fit trade-offs.
+- [Coveset vs Gmail: Honest Comparison for 2027](https://coveset.com/guides/coveset-vs-gmail): Side-by-side comparison of ads, privacy defaults, retention, attachments, and pricing.
 - [About](https://coveset.com/about): Mission, reliability standards, domain continuity, and official contact emails.
 - [Privacy Policy](https://coveset.com/privacy): Data collection, hashed password storage, retention rules, and account deletion details.
 - [Terms of Service](https://coveset.com/terms): Acceptable use, anti-spam policy, reserved usernames, and rate limits.

@@ -16,7 +16,7 @@ Expected output ledger for the **Daily Coveset SEO Growth** automation (`daily-c
 
 ## Planned White-Hat SEO Queue
 1. ~~`/guides` hub + `/guides/minimalist-webmail` (Best Minimalist Webmail for Focus & Speed)~~ (Completed 2027-01-01)
-2. `/guides/coveset-vs-gmail` (Honest comparison: minimalist workspace vs Gmail)
+2. ~~`/guides/coveset-vs-gmail` (Honest comparison: minimalist workspace vs Gmail)~~ (Completed 2027-01-01)
 3. `/guides/private-cloud-email-for-freelancers` (Client-ready `@coveset.com` workflow)
 4. `/guides/email-retention-and-privacy` (60-day rolling retention, 15-day Trash, 30-day Drafts, zero tracking pixels)
 5. `/guides/free-email-alternatives` (Clean comparison of free browser email options)
@@ -49,3 +49,32 @@ Expected output ledger for the **Daily Coveset SEO Growth** automation (`daily-c
 > - Rolling 60-day cleanup on Free (or 1-year history + 15 MB files + footer removal on Pro, $5/mo via Paddle)
 >
 > Happy to hear honest feedback, especially on usability or features you'd expect from a calm daily email client. Also wrote a quick breakdown on what I look for in minimalist webmail: `https://coveset.com/guides/minimalist-webmail`
+
+### Day 2: 2027-01-01 (Manual early run at 5:48 PM Asia/Dhaka, ahead of 7:00 PM schedule)
+- **Live health check (before & after):** All 14 URLs (`/`, `/features`, `/pricing`, `/guides`, `/guides/minimalist-webmail`, `/guides/coveset-vs-gmail`, `/about`, `/privacy`, `/terms`, `/refund`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/llms-full.txt`) returned `200 OK`.
+- **Technical SEO defects fixed:**
+  - Added missing `twitter:card`, `twitter:title`, `twitter:description`, and `twitter:image` meta tags on `public/about.html`, `public/pricing.html`, `public/privacy.html`, `public/refund.html`, and `public/terms.html`.
+  - Refreshed stale `og:description` in `public/pricing.html` (`"upcoming Coveset Pro"` updated to live `$5/month or $48/year`).
+  - Synced `boot.js?v=5.58` in `public/privacy.html` and `public/terms.html`.
+- **New page published:**
+  - `https://coveset.com/guides/coveset-vs-gmail` (`public/guides/coveset-vs-gmail.html`, `Article` + `BreadcrumbList` + `FAQPage` JSON-LD, balanced comparison table with Light/Dark responsive CSS in `public/info.css?v=5.69`).
+- **Internal linking & discovery updated:**
+  - Added `/guides/coveset-vs-gmail` card and JSON-LD `hasPart` entry to `public/guides.html`.
+  - Added internal cross-link inside `public/guides/minimalist-webmail.html`.
+  - Updated `public/sitemap.xml`, `public/llms.txt`, `public/llms-full.txt`, and `server.js` clean route list.
+- **Validation:** 10/10 HTML files passed audit (`0` technical defects, `0` em dashes, `0` Cloudinary mentions, valid JSON-LD, `server.js` syntax OK).
+- **Worker deployed:** `cart-fly` Version `a233d21f-3f64-4932-9ea3-6edd97c2c344` (all secrets preserved).
+- **Next run target (Day 3):** Create `/guides/private-cloud-email-for-freelancers` (client-ready `@coveset.com` workflow), link from `/guides` hub, update `sitemap.xml`, `llms.txt`, `llms-full.txt`, and audit all links/meta tags.
+
+#### Optional Manual Distribution Draft (Show HN / AlternativeTo listing note)
+> **Title:** Show HN: Coveset, a minimalist ad-free webmail workspace on Cloudflare Workers
+>
+> Most webmail clients feel heavy for simple daily email, so I built **Coveset** (`https://coveset.com`) as a fast, monochrome browser workspace running on Cloudflare Workers, D1, and R2.
+>
+> Highlights:
+> - Free `@coveset.com` mailbox with SPF, DKIM, and DMARC (`p=reject`)
+> - Sandboxed HTML viewer with remote tracking images blocked by default
+> - Rich text compose, hidden Cc/Bcc toggles, private attachments (5 MB Free / 15 MB Pro), 15-day Trash recovery, and 30-day Drafts
+> - Honest comparison against Gmail (when Gmail still wins and when a calm secondary inbox helps): `https://coveset.com/guides/coveset-vs-gmail`
+>
+> Feedback on UX, deliverability, or anything confusing is welcome.
