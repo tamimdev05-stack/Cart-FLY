@@ -1,0 +1,283 @@
+/* =====================================================================
+ * Coveset Seasonal Atmosphere (v5.71)
+ * Minimalist, high-craft ambient themes for Winter, Halloween, Ramadan,
+ * Eid, Christmas, New Year, Pohela Boishakh, and Spring.
+ * Strictly pointer-events: none, respects prefers-reduced-motion.
+ * ===================================================================== */
+
+#covesetSeasonCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 12;
+}
+
+#covesetSeasonDecor {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+  overflow: hidden;
+}
+
+/* Subtle atmospheric edge tint variables per season */
+html[data-season="winter"] {
+  --s-accent: #7cb4d8;
+  --s-accent-dark: #9ed4f5;
+  --s-glow-a: rgba(125, 190, 232, 0.16);
+  --s-glow-b: rgba(186, 224, 248, 0.12);
+  --s-edge: rgba(130, 192, 230, 0.35);
+}
+
+html[data-season="newyear"] {
+  --s-accent: #b88c28;
+  --s-accent-dark: #f1cb68;
+  --s-glow-a: rgba(241, 203, 104, 0.16);
+  --s-glow-b: rgba(147, 197, 253, 0.13);
+  --s-edge: rgba(235, 195, 96, 0.42);
+}
+
+html[data-season="christmas"] {
+  --s-accent: #9b2c2c;
+  --s-accent-dark: #d9a441;
+  --s-glow-a: rgba(34, 94, 68, 0.14);
+  --s-glow-b: rgba(185, 58, 58, 0.12);
+  --s-edge: rgba(65, 132, 96, 0.38);
+}
+
+html[data-season="halloween"] {
+  --s-accent: #c86420;
+  --s-accent-dark: #f0883e;
+  --s-glow-a: rgba(240, 120, 40, 0.16);
+  --s-glow-b: rgba(120, 62, 168, 0.15);
+  --s-edge: rgba(240, 136, 62, 0.40);
+}
+
+html[data-season="ramadan"] {
+  --s-accent: #8a6d1f;
+  --s-accent-dark: #e2be64;
+  --s-glow-a: rgba(226, 190, 100, 0.14);
+  --s-glow-b: rgba(48, 86, 148, 0.16);
+  --s-edge: rgba(220, 182, 86, 0.38);
+}
+
+html[data-season="eid"] {
+  --s-accent: #9c7a1b;
+  --s-accent-dark: #ebd07a;
+  --s-glow-a: rgba(235, 208, 122, 0.18);
+  --s-glow-b: rgba(26, 122, 98, 0.14);
+  --s-edge: rgba(230, 198, 102, 0.45);
+}
+
+html[data-season="boishakh"] {
+  --s-accent: #b83227;
+  --s-accent-dark: #e87a4a;
+  --s-glow-a: rgba(212, 74, 52, 0.14);
+  --s-glow-b: rgba(235, 174, 52, 0.14);
+  --s-edge: rgba(212, 74, 52, 0.36);
+}
+
+html[data-season="spring"] {
+  --s-accent: #b8667c;
+  --s-accent-dark: #f2a6bd;
+  --s-glow-a: rgba(242, 166, 189, 0.17);
+  --s-glow-b: rgba(254, 215, 226, 0.12);
+  --s-edge: rgba(236, 154, 180, 0.38);
+}
+
+/* Soft ambient corner halos behind workspace / auth */
+html[data-season] #covesetSeasonDecor::before,
+html[data-season] #covesetSeasonDecor::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(72px);
+  opacity: 0.9;
+}
+
+html[data-season] #covesetSeasonDecor::before {
+  width: min(460px, 50vw);
+  height: min(460px, 50vw);
+  top: -180px;
+  right: -120px;
+  background: var(--s-glow-a);
+}
+
+html[data-season] #covesetSeasonDecor::after {
+  width: min(420px, 46vw);
+  height: min(420px, 46vw);
+  bottom: -180px;
+  left: -120px;
+  background: var(--s-glow-b);
+}
+
+/* Delicate top border accent on navbar & auth header */
+html[data-season] .navbar.mf-top-nav {
+  border-bottom-color: color-mix(in srgb, var(--mf-line) 68%, var(--s-edge)) !important;
+}
+
+html[data-season] .mf-header {
+  border-bottom-color: color-mix(in srgb, var(--mf-line) 68%, var(--s-edge));
+}
+
+/* Frosted thin snow ledge on Winter/New Year/Christmas navbar */
+html[data-season="winter"] .navbar.mf-top-nav::after,
+html[data-season="newyear"] .navbar.mf-top-nav::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--s-edge) 22%, rgba(255, 255, 255, 0.72) 50%, var(--s-edge) 78%, transparent);
+  opacity: 0.75;
+}
+
+html[data-theme="light"][data-season="winter"] .navbar.mf-top-nav::after,
+html[data-theme="light"][data-season="newyear"] .navbar.mf-top-nav::after {
+  background: linear-gradient(90deg, transparent, rgba(116, 174, 214, 0.52) 25%, rgba(164, 208, 238, 0.75) 50%, rgba(116, 174, 214, 0.52) 75%, transparent);
+}
+
+/* Minimal corner SVG motifs */
+.s-motif {
+  position: fixed;
+  pointer-events: none;
+  z-index: 13;
+  color: var(--s-accent-dark);
+  opacity: 0.72;
+}
+
+html[data-theme="light"] .s-motif {
+  color: var(--s-accent);
+  opacity: 0.62;
+}
+
+.s-motif-top-right {
+  top: 66px;
+  right: 18px;
+}
+
+.s-motif-top-left {
+  top: 66px;
+  left: 14px;
+}
+
+/* Christmas delicate top fairy-light strand */
+.s-lights-bar {
+  position: fixed;
+  top: 67px;
+  left: 0;
+  right: 0;
+  height: 16px;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 13;
+}
+
+.s-bulb {
+  width: 6px;
+  height: 8px;
+  border-radius: 50% 50% 60% 60%;
+  margin-top: 2px;
+  animation: s-twinkle 2.8s ease-in-out infinite;
+}
+
+.s-bulb:nth-child(3n+1) {
+  background: #f0c25c;
+  box-shadow: 0 0 8px 2px rgba(240, 194, 92, 0.55);
+  animation-delay: 0s;
+}
+
+.s-bulb:nth-child(3n+2) {
+  background: #4fa576;
+  box-shadow: 0 0 8px 2px rgba(79, 165, 118, 0.5);
+  animation-delay: 0.9s;
+}
+
+.s-bulb:nth-child(3n) {
+  background: #d95e5e;
+  box-shadow: 0 0 8px 2px rgba(217, 94, 94, 0.5);
+  animation-delay: 1.8s;
+}
+
+/* Lantern gentle sway for Ramadan & Eid */
+.s-lantern-sway {
+  transform-origin: top center;
+  animation: s-sway 5.2s ease-in-out infinite;
+}
+
+.s-lantern-sway-delay {
+  transform-origin: top center;
+  animation: s-sway 6.1s ease-in-out infinite reverse;
+}
+
+/* Minimal seasonal pill beside brand */
+.coveset-season-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  margin-left: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--s-edge);
+  background: color-mix(in srgb, var(--s-glow-a) 75%, var(--mf-surface, #ffffff));
+  color: var(--s-accent-dark);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+  pointer-events: none;
+  user-select: none;
+}
+
+html[data-theme="light"] .coveset-season-pill {
+  color: var(--s-accent);
+  background: color-mix(in srgb, var(--s-glow-a) 68%, #ffffff);
+}
+
+.coveset-season-pill svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+@keyframes s-sway {
+  0%, 100% { transform: rotate(-2.8deg); }
+  50% { transform: rotate(2.8deg); }
+}
+
+@keyframes s-twinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+/* Compact laptops & mobile: keep headers clean and uncluttered */
+@media (max-height: 760px) and (min-width: 769px) {
+  .s-lights-bar { top: 53px; }
+  .s-motif-top-right, .s-motif-top-left { top: 52px; }
+}
+
+@media (max-width: 1140px) {
+  .coveset-season-pill {
+    display: none !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .s-motif-top-right { top: 58px; right: 6px; transform: scale(0.76); transform-origin: top right; }
+  .s-motif-top-left { top: 58px; left: 4px; transform: scale(0.72); transform-origin: top left; }
+  .s-lights-bar { top: 58px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #covesetSeasonCanvas { display: none !important; }
+  .s-lantern-sway, .s-lantern-sway-delay, .s-bulb { animation: none !important; }
+}

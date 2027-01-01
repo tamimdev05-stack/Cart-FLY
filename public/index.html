@@ -151,6 +151,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="/boot.js?v=5.58"></script>
   <link rel="stylesheet" href="/style.css?v=5.70">
+  <link rel="stylesheet" href="/seasonal.css?v=5.71">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
@@ -866,6 +867,17 @@
                       <span class="mf-toggle-slider"></span>
                     </label>
                   </div>
+                </div>
+                <div class="settings-divider"></div>
+                <div class="settings-row-between">
+                  <div>
+                    <div class="settings-row-title">Seasonal atmosphere</div>
+                    <div class="settings-row-desc" id="seasonalStatusDesc">Subtle ambient effects for Winter, Halloween, Ramadan, Eid, and major events.</div>
+                  </div>
+                  <label class="mf-toggle">
+                    <input type="checkbox" id="toggleSeasonalVibe" checked />
+                    <span class="mf-toggle-slider"></span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -1615,5 +1627,6 @@
   </aside>
 
   <script src="/app.js?v=5.69"></script>
+  <script src="/seasonal.js?v=5.71" defer></script>
 </body>
 </html>
