@@ -568,6 +568,56 @@ function sanitizeOutboundStyle(rawStyle) {
   return safeDecls.join('; ');
 }
 
+const FORBID_OUTBOUND_ATTR_RE = /^(?:on[a-z0-9_-]*|srcdoc|id|class|src|srcset|imagesrcset|formaction|action|xlink:href|poster|background|ping|data|codebase|dynsrc|lowsrc|usemap|longdesc|manifest|autofocus|xmlns(?::[a-z0-9_-]+)?|[a-z0-9_-]+:href)$/i;
+
+function sanitizeOpeningTag(fullMatch, tagName, rawAttrs) {
+  if (!rawAttrs) return fullMatch;
+  const isAnchor = String(tagName || '').toLowerCase() === 'a';
+  const kept = [];
+  const attrRe = /[\s/]+([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m;
+  while ((m = attrRe.exec(rawAttrs)) !== null) {
+    const name = m[1].toLowerCase();
+    const hasVal = m[2] !== undefined || m[3] !== undefined || m[4] !== undefined;
+    const rawVal = hasVal ? String(m[2] ?? m[3] ?? m[4] ?? '') : '';
+
+    if (FORBID_OUTBOUND_ATTR_RE.test(name)) continue;
+
+    if (name === 'href') {
+      if (!isAnchor || !hasVal) continue;
+      const decoded = decodeHtmlEntitiesMinimal(rawVal.trim());
+      const compact = decoded.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+      if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact) || !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
+        kept.push('href="#"');
+      } else {
+        kept.push(`href="${rawVal.trim().replace(/"/g, '&quot;')}"`);
+      }
+      continue;
+    }
+
+    if (name === 'style') {
+      if (!hasVal) continue;
+      const styleVal = sanitizeOutboundStyle(rawVal);
+      if (styleVal) kept.push(`style="${styleVal.replace(/"/g, '&quot;')}"`);
+      continue;
+    }
+
+    if (isAnchor && (name === 'target' || name === 'rel')) continue;
+
+    if (hasVal) {
+      kept.push(`${name}="${rawVal.replace(/"/g, '&quot;')}"`);
+    } else {
+      kept.push(name);
+    }
+  }
+  if (isAnchor) {
+    kept.push('target="_blank"');
+    kept.push('rel="noopener noreferrer"');
+  }
+  const trailingSlash = /\/\s*$/.test(rawAttrs) && /^(br|hr|wbr)$/i.test(tagName) ? ' /' : '';
+  return `<${tagName}${kept.length ? ' ' + kept.join(' ') : ''}${trailingSlash}>`;
+}
+
 function sanitizeOutboundHtml(rawHtml) {
   let html = String(rawHtml || '').slice(0, 200000);
   if (!html) return '';
@@ -578,24 +628,10 @@ function sanitizeOutboundHtml(rawHtml) {
     html = html.replace(/<\s*(script|style|iframe|object|embed|form|svg|math|noscript|template|head|title|picture|video|audio|canvas|applet|xml|marquee|frameset)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
     html = html.replace(/<\s*\/?\s*(script|style|iframe|object|embed|form|input|button|textarea|select|meta|link|base|svg|math|noscript|template|frame|frameset|img|picture|source|video|audio|track|canvas|applet|area|map|portal|head|title|xml|marquee)\b[^>]*>/gi, '');
   }
-  // Strip inline event handlers and risky attributes (including formaction, xlink:href, srcset, poster, background, src)
-  html = html.replace(/[\s/]+(?:on[a-z0-9_-]*|srcdoc|id|class|src|srcset|imagesrcset|formaction|action|xlink:href|poster|background|ping|data|codebase|dynsrc|lowsrc|usemap|longdesc|manifest|autofocus|xmlns(?::[a-z0-9_-]+)?|[a-z0-9_-]+:href)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  // Also strip boolean event/dangerous attrs without values
-  html = html.replace(/[\s/]+(?:on[a-z0-9_-]*|autofocus)(?=[\s/>])/gi, '');
-  // Neutralize javascript:, vbscript:, and dangerous data: URLs in href
-  html = html.replace(/([\s/]+)href\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, ws, full, q1, q2, uq) => {
-    const val = decodeHtmlEntitiesMinimal(String(q1 ?? q2 ?? uq ?? '').trim());
-    const compact = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-    if (/^(javascript:|vbscript:|data:text\/html|data:image\/svg)/i.test(compact) || !/^(https?:|mailto:|tel:|#)/i.test(compact)) {
-      return `${ws}href="#"`;
-    }
-    return m;
-  });
-  // Strictly sanitize style attributes (blocks url(), image-set(), expression(), @import, escapes, overlays)
-  html = html.replace(/[\s/]+style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, s1, s2, s3) => {
-    const styleVal = sanitizeOutboundStyle(String(s1 ?? s2 ?? s3 ?? ''));
-    return styleVal ? ` style="${styleVal.replace(/"/g, '&quot;')}"` : '';
-  });
+  // Remove stray unclosed high-risk opening tag at end of input
+  html = html.replace(/<\s*(script|style|iframe|object|embed|form|svg|math|img|picture|video|audio|canvas|applet)\b[^>]*$/i, '');
+  // Sanitize attributes strictly inside HTML opening tags (never mutating email body text)
+  html = html.replace(/<([a-z][a-z0-9:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi, sanitizeOpeningTag);
   return html;
 }
 
