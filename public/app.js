@@ -1525,8 +1525,9 @@ function toggleProfileDropdown(open) {
 async function loadDomains(forceFresh = false) {
   try {
     const res = await fetch('/api/domains' + (forceFresh ? '?fresh=true' : ''));
-    const data = await res.json();
-    if (data.success && data.domains.length > 0) {
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    if (data && data.success && Array.isArray(data.domains) && data.domains.length > 0) {
       currentActiveDomain = data.activeDomain || data.domains[0].domain;
       const navBadge = document.getElementById('navActiveDomainBadge');
       if (navBadge) navBadge.textContent = '@' + currentActiveDomain;
@@ -2095,7 +2096,14 @@ function setupLandingUserAuth() {
     }
 
     updateEmailSuffixVisibility();
-    document.title = isSignup ? 'Coveset | Create account' : 'Coveset | Log in';
+    const currentPath = (location.pathname || '/').toLowerCase();
+    if (isSignup) {
+      document.title = 'Coveset | Create account';
+    } else if (currentPath === '/' || currentPath === '/index.html') {
+      document.title = 'Coveset | Free Private Cloud Email & @coveset.com Inbox';
+    } else {
+      document.title = 'Coveset | Log in';
+    }
   }
 
   window.showLandingTab = function(tab) {
