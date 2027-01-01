@@ -375,8 +375,11 @@ const PADDLE_PRO_PRODUCT_ID = 'pro_01mb6q6r3171zzgq80syxryywf';
 const PADDLE_PRO_MONTHLY_PRICE_ID = 'pri_01mb6q7dsr751bxg4ekzprrb7a';
 const PADDLE_PRO_ANNUAL_PRICE_ID = 'pri_01mb6q7rh7r3yn9xn6n14kfm5m';
 const PADDLE_PRO_PRICE_IDS = new Set([PADDLE_PRO_MONTHLY_PRICE_ID, PADDLE_PRO_ANNUAL_PRICE_ID]);
-// Add Paddle Business ($15/mo, $144/yr) price IDs here once created in Paddle Dashboard
-const PADDLE_BUSINESS_PRICE_IDS = new Set([]);
+// Paddle Billing (Live) Business / Ultimate catalog IDs
+const PADDLE_BUSINESS_PRODUCT_ID = 'pro_01mb9hscc8r6g661z6qnxb8j9h';
+const PADDLE_BUSINESS_MONTHLY_PRICE_ID = 'pri_01mb9ht1ka75xh0w8rbpny98k6';
+const PADDLE_BUSINESS_ANNUAL_PRICE_ID = 'pri_01mb9htw5684mfqt5ayk9qt2n7';
+const PADDLE_BUSINESS_PRICE_IDS = new Set([PADDLE_BUSINESS_MONTHLY_PRICE_ID, PADDLE_BUSINESS_ANNUAL_PRICE_ID]);
 const BUSINESS_EMAIL_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB on Business plan
 const PADDLE_ACTIVE_STATUSES = new Set(['active', 'trialing']);
 const PRO_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // 1 year retention for active Pro/Business mailboxes

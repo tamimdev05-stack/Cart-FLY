@@ -4,10 +4,10 @@
     monthly: 'pri_01mb6q7dsr751bxg4ekzprrb7a',
     annual: 'pri_01mb6q7rh7r3yn9xn6n14kfm5m'
   };
-  // Add Paddle Business ($15/mo, $144/yr) price IDs here once created in Paddle Dashboard
+  // Paddle Billing (Live) Business / Ultimate price IDs
   var BUSINESS_PRICE_IDS = {
-    monthly: '',
-    annual: ''
+    monthly: 'pri_01mb9ht1ka75xh0w8rbpny98k6',
+    annual: 'pri_01mb9htw5684mfqt5ayk9qt2n7'
   };
 
   var selectedCycle = 'monthly';
