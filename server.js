@@ -104,9 +104,15 @@ app.use('/api', forwardToBackend);
 app.use('/.netlify/functions/api', forwardToBackend);
 
 // Clean URLs for standalone public SEO pages
-['features', 'pricing', 'about', 'privacy', 'terms', 'refund'].forEach((page) => {
+['features', 'pricing', 'about', 'privacy', 'terms', 'refund', 'guides'].forEach((page) => {
   app.get([`/${page}`, `/${page}/`], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', `${page}.html`));
+  });
+});
+
+['minimalist-webmail'].forEach((slug) => {
+  app.get([`/guides/${slug}`, `/guides/${slug}/`], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'guides', `${slug}.html`));
   });
 });
 

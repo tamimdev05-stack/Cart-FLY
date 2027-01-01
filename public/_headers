@@ -15,6 +15,15 @@
 /features
   X-Robots-Tag: index, follow
 
+/pricing
+  X-Robots-Tag: index, follow
+
+/guides
+  X-Robots-Tag: index, follow
+
+/guides/*
+  X-Robots-Tag: index, follow
+
 /about
   X-Robots-Tag: index, follow
 
@@ -22,6 +31,9 @@
   X-Robots-Tag: index, follow
 
 /terms
+  X-Robots-Tag: index, follow
+
+/refund
   X-Robots-Tag: index, follow
 
 /u/*
