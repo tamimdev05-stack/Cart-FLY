@@ -9,7 +9,7 @@ Expected output ledger for the **Daily Coveset SEO Growth** automation (`daily-c
 - Live monetization: Paddle Checkout + `Coveset Pro` (`$5/month`, `$48/year`), `v5.64` (includes Free-tier `Sent with Coveset` outbound email footer, automatically removed on active Pro)
 - Rules:
   - Always use brand casing `Coveset`.
-  - Never use em dashes (`—`).
+  - Never use em dashes (U+2014).
   - Never mention `Cloudinary` inside `public/`.
   - Maximum 1 original, genuinely useful SEO page per day (no spam, keyword stuffing, or thin duplicate pages).
   - Never alter Worker secrets, CSP hardening, Turnstile, HttpOnly vault cookie, or iframe sandbox.
@@ -17,7 +17,7 @@ Expected output ledger for the **Daily Coveset SEO Growth** automation (`daily-c
 ## Planned White-Hat SEO Queue
 1. ~~`/guides` hub + `/guides/minimalist-webmail` (Best Minimalist Webmail for Focus & Speed)~~ (Completed 2027-01-01)
 2. ~~`/guides/coveset-vs-gmail` (Honest comparison: minimalist workspace vs Gmail)~~ (Completed 2027-01-01)
-3. `/guides/private-cloud-email-for-freelancers` (Client-ready `@coveset.com` workflow)
+3. ~~`/guides/private-cloud-email-for-freelancers` (Client-ready `@coveset.com` workflow)~~ (Completed 2027-01-01)
 4. `/guides/email-retention-and-privacy` (60-day rolling retention, 15-day Trash, 30-day Drafts, zero tracking pixels)
 5. `/guides/free-email-alternatives` (Clean comparison of free browser email options)
 6. Internal linking, FAQ schema, Core Web Vitals, meta CTR refresh & ready-to-share Reddit/Product Hunt/Show HN drafts (manual posting only)
@@ -78,3 +78,29 @@ Expected output ledger for the **Daily Coveset SEO Growth** automation (`daily-c
 > - Honest comparison against Gmail (when Gmail still wins and when a calm secondary inbox helps): `https://coveset.com/guides/coveset-vs-gmail`
 >
 > Feedback on UX, deliverability, or anything confusing is welcome.
+
+### Day 3: 2027-01-01 (7:00 PM Asia/Dhaka scheduled run)
+- **Live health check (before & after):** All 15 URLs (`/`, `/features`, `/pricing`, `/guides`, `/guides/minimalist-webmail`, `/guides/coveset-vs-gmail`, `/guides/private-cloud-email-for-freelancers`, `/about`, `/privacy`, `/terms`, `/refund`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/llms-full.txt`) returned `200 OK` after deployment (`0` technical defects, `0` em dashes, `0` Cloudinary mentions, valid JSON-LD, `server.js` syntax OK).
+- **New page published:**
+  - `https://coveset.com/guides/private-cloud-email-for-freelancers` (`public/guides/private-cloud-email-for-freelancers.html`, `Article` + `BreadcrumbList` + `FAQPage` JSON-LD, matching `info.css?v=5.69` and `boot.js?v=5.58`).
+- **Internal linking & discovery updated:**
+  - Added `/guides/private-cloud-email-for-freelancers` card and JSON-LD `hasPart` entry in `public/guides.html`.
+  - Added contextual cross-link inside `public/guides/coveset-vs-gmail.html`.
+  - Updated `public/sitemap.xml`, `public/llms.txt`, `public/llms-full.txt`, and clean `/guides/:slug` route list in `server.js`.
+- **Git commit:** `1d6eea0` (`seo: publish /guides/private-cloud-email-for-freelancers (Day 3)`)
+- **Worker deployed:** `cart-fly` Version `9965b8cb-2579-4d72-a7a7-81c7ed12cddd` (all secrets preserved).
+- **Next run target (Day 4):** Create `/guides/email-retention-and-privacy` (covering 60-day rolling retention, 15-day Trash recovery, 30-day Drafts, 1-year Pro retention, sandboxed HTML viewer, and zero tracking pixels), add it to `/guides` hub, `sitemap.xml`, `llms.txt`, `llms-full.txt`, and `server.js`, and check/unify `info.css` cache-busting query versions across guide pages.
+
+#### Optional Manual Founder Outreach Draft (Indie Hackers / `r/freelance` workflow share)
+> **Title:** How I keep client emails separate from inbox clutter with a minimalist workspace
+>
+> As a solo builder, I kept missing client replies buried under newsletters, SaaS alerts, and promotional tabs in my main inbox. So I set up a dedicated `@coveset.com` mailbox for active client conversations on **Coveset** (`https://coveset.com`).
+>
+> Why this workflow feels calmer:
+> - Zero inbox ads or promotional tabs
+> - Outbound authentication with SPF, DKIM, and strict DMARC (`p=reject`)
+> - Remote tracking images blocked by default inside a sandboxed HTML viewer
+> - Auto-saved Drafts (30 days), Trash recovery (15 days), and multi-account switching in one browser
+> - Free tier for getting started, or Pro ($5/mo via Paddle) to remove the `Sent with Coveset` footer and keep 1-year message history
+>
+> I wrote up the full 5-step setup and honest trade-offs (like when a custom `@yourdomain.com` workspace still makes more sense) here: `https://coveset.com/guides/private-cloud-email-for-freelancers`
