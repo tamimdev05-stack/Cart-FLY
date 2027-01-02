@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Email Retention and Privacy: Rolling Cleanup &amp; Zero Trackers | Coveset</title>
+  <meta name="description" content="How Coveset balances email privacy and storage hygiene with 60-day rolling retention, 15-day Trash recovery, 30-day Drafts, 1-year Pro and Business history, sandboxed HTML viewing, and blocked tracking pixels.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://coveset.com/guides/email-retention-and-privacy">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://coveset.com/guides/email-retention-and-privacy">
+  <meta property="og:site_name" content="Coveset">
+  <meta property="og:title" content="Email Retention and Privacy: Rolling Cleanup &amp; Zero Trackers">
+  <meta property="og:description" content="Learn how rolling retention, sandboxed HTML rendering, remote-image blocking, and sandboxed attachments keep a cloud inbox lean and private.">
+  <meta property="og:image" content="https://coveset.com/og-image.png?v=5.36">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Email Retention and Privacy: Rolling Cleanup &amp; Zero Trackers">
+  <meta name="twitter:description" content="60-day rolling cleanup, 1-year Pro/Business history, blocked tracking pixels, and sandboxed email viewing explained.">
+  <meta name="twitter:image" content="https://coveset.com/og-image.png?v=5.36">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5.35">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=5.35">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=5.35">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/info.css?v=5.81">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Email Retention and Privacy: Rolling Cleanup & Zero Trackers",
+    "description": "A clear look at how Coveset protects inbox privacy and reduces clutter using rolling retention limits, sandboxed HTML email viewing, remote tracking-image blocking, Hide-My-Email aliases, and safe attachment headers.",
+    "url": "https://coveset.com/guides/email-retention-and-privacy",
+    "datePublished": "2027-01-02",
+    "dateModified": "2027-01-02",
+    "author": {
+      "@type": "Organization",
+      "name": "Coveset",
+      "url": "https://coveset.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "Coveset",
+      "url": "https://coveset.com/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://coveset.com/logo.png?v=5.35"
+      }
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://coveset.com/" },
+      { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://coveset.com/guides" },
+      { "@type": "ListItem", "position": 3, "name": "Email Retention and Privacy", "item": "https://coveset.com/guides/email-retention-and-privacy" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does rolling 60-day retention wipe my entire inbox at once?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Rolling retention runs daily and removes only individual messages older than 60 days on the Free plan. Newer messages stay untouched, and active Coveset Pro and Coveset Business plans extend retention to 1 full year (365 days)."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How does Coveset block email tracking pixels?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Incoming HTML messages render inside a strict sandbox with scripts disabled and all external remote images blocked by default. Senders cannot tell when you open a message or see your IP address unless you click Load images."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I recover a deleted message or delete my mailbox permanently?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes to both. Deleted emails move to Trash for 15 days so you can restore them anytime, or delete them permanently right away. You can also permanently delete your entire mailbox and stored messages from Settings after confirming your password."
+        }
+      }
+    ]
+  }
+  </script>
+  <script src="/boot.js?v=5.58"></script>
+</head>
+<body>
+  <div class="info-shell">
+    <header class="info-header">
+      <a href="/" class="info-brand" aria-label="Coveset home">
+        <img src="/logo-light.png?v=5.35" alt="Coveset" width="32" height="32" decoding="async" class="info-logo info-logo-light">
+        <img src="/logo-dark.png?v=5.35" alt="" aria-hidden="true" width="32" height="32" decoding="async" class="info-logo info-logo-dark">
+        <span class="info-brand-name">Coveset</span>
+        <span class="info-brand-cap">Workspace</span>
+      </a>
+      <nav class="info-nav" aria-label="Primary navigation">
+        <a href="/features" class="nav-link">Features</a>
+        <a href="/pricing" class="nav-link">Pricing</a>
+        <a href="/guides" class="nav-link active">Guides</a>
+        <a href="/about" class="nav-link">About</a>
+        <button type="button" class="info-theme-btn" id="themeToggle" aria-label="Toggle color theme" title="Toggle theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 15A9 9 0 0 1 9 3.5a9 9 0 1 0 11.5 11.5z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>
+        </button>
+        <a href="/create" class="info-btn-primary">Create mailbox</a>
+      </nav>
+    </header>
+
+    <main class="info-main">
+      <div class="info-kicker"><a href="/guides" style="color:inherit;text-decoration:none;">Guides</a> / Privacy &amp; Retention</div>
+      <h1>Email Retention and Privacy: Rolling Cleanup &amp; Zero Trackers</h1>
+      <p class="info-lead">Keeping every marketing receipt and tracking pixel forever makes your inbox slower and expands the amount of personal data sitting online. Here is how Coveset pairs predictable rolling retention with practical default privacy controls.</p>
+
+      <div class="info-prose">
+        <h2>How rolling retention actually works</h2>
+        <p>Many people worry that an automated retention limit wipes out their entire mailbox on day 60. On <a href="/features">Coveset</a>, retention is strictly <strong>rolling</strong>: a daily cleanup job removes only individual items that have aged past their window, leaving every newer thread untouched.</p>
+      </div>
+
+      <div class="compare-table-wrap" role="region" aria-label="Coveset retention policy table" tabindex="0">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Data Type</th>
+              <th>Free ($0/mo)</th>
+              <th>Coveset Pro ($5/mo) &amp; Business ($15/mo)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Inbox &amp; Sent Messages</td>
+              <td><strong>60 days</strong> rolling window</td>
+              <td><strong>Up to 1 year (365 days)</strong></td>
+            </tr>
+            <tr>
+              <td>Sent Attachments</td>
+              <td><strong>15 days</strong> (up to 5 MB per email)</td>
+              <td><strong>Up to 1 year</strong> (15 MB Pro / 25 MB Business)</td>
+            </tr>
+            <tr>
+              <td>Trash Recovery</td>
+              <td><strong>15 days</strong> before auto-purge</td>
+              <td><strong>15 days</strong> before auto-purge</td>
+            </tr>
+            <tr>
+              <td>Auto-Saved Drafts</td>
+              <td><strong>30 days</strong> automatic cleanup</td>
+              <td><strong>30 days</strong> automatic cleanup</td>
+            </tr>
+            <tr>
+              <td>Permanent Account Deletion</td>
+              <td>Anytime in Settings (password required)</td>
+              <td>Anytime in Settings (password required)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="info-prose">
+        <h2>Four privacy defenses turned on by default</h2>
+        <div class="info-grid">
+          <div class="info-card">
+            <h3>1. Remote Tracking Pixels Blocked</h3>
+            <p>Marketing emails and cold outreach often hide invisible 1x1 images to log when you read a message and capture your IP address. Coveset blocks external images by default until you explicitly click <em>Load images</em>.</p>
+          </div>
+          <div class="info-card">
+            <h3>2. Sandboxed HTML Email Viewer</h3>
+            <p>Incoming HTML renders inside an isolated iframe sandbox (<code>allow-popups allow-popups-to-escape-sandbox</code>) with zero JavaScript execution and zero access to your session cookies or workspace DOM.</p>
+          </div>
+          <div class="info-card">
+            <h3>3. Hardened Attachment Downloads</h3>
+            <p>Every attachment is stored privately and delivered with <code>Content-Disposition: attachment</code>, <code>X-Content-Type-Options: nosniff</code>, and <code>Content-Security-Policy: sandbox; default-src 'none'</code>. Risky extensions like <code>.exe</code>, <code>.js</code>, <code>.html</code>, and <code>.svg</code> are blocked.</p>
+          </div>
+          <div class="info-card">
+            <h3>4. Hide-My-Email Aliases &amp; Blocklist</h3>
+            <p>Block abusive senders or entire domains before they reach your inbox. On <a href="/pricing">Pro (10 aliases) and Business / Ultimate (50 aliases)</a>, hand out private aliases and pause any leaking alias in one click.</p>
+          </div>
+        </div>
+
+        <h2>Why deleting old noise helps privacy and speed</h2>
+        <p>Every extra year of forgotten signups, password reset notices, and outdated receipts stored in an inbox increases the impact if someone ever leaves a device unlocked or reuses a password. Pairing automatic cleanup with salted password hashes, an HttpOnly session vault cookie, and optional 6-digit OTP recovery keeps your active mailbox lighter, faster to search, and simpler to manage.</p>
+
+        <h2>Outbound authentication protects both sides</h2>
+        <p>Privacy also means preventing spoofing of your address. Coveset signs outbound mail with <strong>SPF, DKIM, and strict DMARC (p=reject; sp=reject)</strong>, helping legitimate replies land in recipient inboxes while stopping impersonators from pretending to send mail as <strong>@coveset.com</strong>.</p>
+
+        <div class="pricing-note">
+          <h2>When 60-Day or 1-Year Retention Is Not Enough</h2>
+          <p>Rolling retention is ideal for daily focus, side projects, signups, and active client threads. If you are legally required to archive tax invoices, banking records, or regulated compliance emails for 5 to 10 years, save copies of those specific PDFs outside your inbox or keep them in a long-term archival mailbox. You can review full data handling rules in our <a href="/privacy">Privacy Policy</a>, or compare our trade-offs in <a href="/guides/coveset-vs-gmail">Coveset vs Gmail</a>.</p>
+        </div>
+
+        <h2>Frequently asked questions</h2>
+        <h3>Does rolling 60-day retention wipe my entire inbox at once?</h3>
+        <p>No. Daily cleanup removes only individual messages older than 60 days on Free while keeping newer messages untouched. Active <a href="/pricing">Coveset Pro and Coveset Business</a> plans keep messages and attachments up to 1 year (365 days).</p>
+        <h3>How does Coveset block email tracking pixels?</h3>
+        <p>Incoming HTML emails load inside a strict sandbox with scripts disabled and remote images blocked by default. Senders cannot detect opens or IP addresses until you click <em>Load images</em>.</p>
+        <h3>Can I recover a deleted message or delete my mailbox permanently?</h3>
+        <p>Yes. Deleted emails remain in Trash for 15 days for easy recovery, or can be removed immediately. Whenever you want to leave, you can permanently delete your mailbox and all stored messages from Settings after confirming your password.</p>
+      </div>
+
+      <div class="info-cta-box">
+        <div>
+          <h2>Keep a cleaner, more private inbox</h2>
+          <p>Start free on @coveset.com with zero inbox ads and remote tracking pixels blocked by default.</p>
+        </div>
+        <div class="info-cta-actions">
+          <a href="/guides/private-cloud-email-for-freelancers" class="info-btn-secondary">Freelancer workflow</a>
+          <a href="/create" class="info-btn-primary">Create free mailbox</a>
+        </div>
+      </div>
+    </main>
+
+    <footer class="info-footer">
+      <span>© 2027 Coveset · coveset.com</span>
+      <nav aria-label="Footer navigation">
+        <a href="/">Home</a>
+        <a href="/features">Features</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/guides">Guides</a>
+        <a href="/about">About</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/refund">Refund Policy</a>
+        <a href="mailto:support@coveset.com">support@coveset.com</a>
+      </nav>
+    </footer>
+  </div>
+  <script src="/info.js?v=5.42"></script>
+</body>
+</html>

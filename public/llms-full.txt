@@ -53,6 +53,7 @@ Yes. Existing mailboxes on `mailflux.online` and `freelancingaid.online` continu
 - Best Minimalist Webmail for Focus and Speed in 2027: https://coveset.com/guides/minimalist-webmail
 - Coveset vs Gmail: Honest Comparison for 2027: https://coveset.com/guides/coveset-vs-gmail
 - Private Cloud Email for Freelancers: https://coveset.com/guides/private-cloud-email-for-freelancers
+- Email Retention and Privacy: https://coveset.com/guides/email-retention-and-privacy
 
 ## Links & Legal
 - Home: https://coveset.com/

@@ -110,7 +110,7 @@ app.use('/.netlify/functions/api', forwardToBackend);
   });
 });
 
-['minimalist-webmail', 'coveset-vs-gmail', 'private-cloud-email-for-freelancers'].forEach((slug) => {
+['minimalist-webmail', 'coveset-vs-gmail', 'private-cloud-email-for-freelancers', 'email-retention-and-privacy'].forEach((slug) => {
   app.get([`/guides/${slug}`, `/guides/${slug}/`], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'guides', `${slug}.html`));
   });

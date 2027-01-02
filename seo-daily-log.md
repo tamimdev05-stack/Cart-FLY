@@ -18,7 +18,7 @@ Expected output ledger for the **Daily Coveset SEO Growth** automation (`daily-c
 1. ~~`/guides` hub + `/guides/minimalist-webmail` (Best Minimalist Webmail for Focus & Speed)~~ (Completed 2027-01-01)
 2. ~~`/guides/coveset-vs-gmail` (Honest comparison: minimalist workspace vs Gmail)~~ (Completed 2027-01-01)
 3. ~~`/guides/private-cloud-email-for-freelancers` (Client-ready `@coveset.com` workflow)~~ (Completed 2027-01-01)
-4. `/guides/email-retention-and-privacy` (60-day rolling retention, 15-day Trash, 30-day Drafts, zero tracking pixels)
+4. ~~`/guides/email-retention-and-privacy` (60-day rolling retention, 15-day Trash, 30-day Drafts, zero tracking pixels)~~ (Completed 2027-01-02)
 5. `/guides/free-email-alternatives` (Clean comparison of free browser email options)
 6. Internal linking, FAQ schema, Core Web Vitals, meta CTR refresh & ready-to-share Reddit/Product Hunt/Show HN drafts (manual posting only)
 
@@ -104,3 +104,29 @@ Expected output ledger for the **Daily Coveset SEO Growth** automation (`daily-c
 > - Free tier for getting started, or Pro ($5/mo via Paddle) to remove the `Sent with Coveset` footer and keep 1-year message history
 >
 > I wrote up the full 5-step setup and honest trade-offs (like when a custom `@yourdomain.com` workspace still makes more sense) here: `https://coveset.com/guides/private-cloud-email-for-freelancers`
+
+### Day 4: 2027-01-02 (Manual run at 9:22 PM Asia/Dhaka after server restart missed 7:00 PM cron)
+- **Live health check (after deploy):** All 16 URLs (`/`, `/features`, `/pricing`, `/guides`, `/guides/minimalist-webmail`, `/guides/coveset-vs-gmail`, `/guides/private-cloud-email-for-freelancers`, `/guides/email-retention-and-privacy`, `/about`, `/privacy`, `/terms`, `/refund`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/llms-full.txt`) verified `200 OK` (`12` HTML files, `17` valid JSON-LD blocks, `0` em dashes, `0` Cloudinary mentions, `0` custom domain claims, `server.js` syntax OK, `worker.js` and `worker/index.js` SHA-256 identical).
+- **New page published:**
+  - `https://coveset.com/guides/email-retention-and-privacy` (`public/guides/email-retention-and-privacy.html`, `Article` + `BreadcrumbList` + `FAQPage` JSON-LD, responsive `compare-table` covering Free vs Pro/Business retention windows, remote pixel blocking, sandboxed HTML viewer, hardened attachment headers, Hide-My-Email aliases, DMARC `p=reject`, and honest trade-offs for multi-year compliance archives).
+- **Technical SEO & internal linking updates:**
+  - Unified `info.css?v=5.81` and `boot.js?v=5.58` across all 10 standalone info and guide HTML pages (`about`, `features`, `guides`, `pricing`, `privacy`, `refund`, `terms`, `minimalist-webmail`, `coveset-vs-gmail`, `private-cloud-email-for-freelancers`, plus new guide).
+  - Updated `public/guides/coveset-vs-gmail.html` retention and attachment line to match live Pro/Business specs (`1 year Pro and Business`, `25 MB Business`).
+  - Added `/guides/email-retention-and-privacy` card and JSON-LD `hasPart` entry in `public/guides.html`, plus contextual cross-links inside `public/guides/private-cloud-email-for-freelancers.html` and `public/guides/coveset-vs-gmail.html`.
+  - Updated `public/sitemap.xml` (now 12 URLs, `lastmod: 2027-01-02`), `public/llms.txt`, `public/llms-full.txt`, and `server.js` clean `/guides/:slug` routes.
+- **Worker deployed:** `cart-fly` Version `1e7cad74-2646-4e6c-ac7c-d0d6f83da4d7` (all secrets preserved).
+- **Next run target (Day 5):** Create `/guides/free-email-alternatives` (honest comparison of free browser email options), link from `/guides` hub and existing guides, update `sitemap.xml`, `llms.txt`, `llms-full.txt`, `server.js`, and audit all links and JSON-LD.
+
+#### Optional Manual Founder Outreach Draft (`r/privacy` / AlternativeTo / Indie Hackers)
+> **Title:** Why I built rolling 60-day retention and default pixel blocking into my free webmail app
+>
+> Most free webmail services keep years of marketing receipts and auto-load 1x1 tracking pixels by default. When I built **Coveset** (`https://coveset.com`), I wanted a calm `@coveset.com` browser inbox that stays lightweight and private without manual babysitting.
+>
+> Defaults on Free ($0/mo):
+> - Rolling 60-day inbox and sent cleanup (15-day Trash recovery, 30-day Drafts)
+> - External tracking images blocked by default inside a sandboxed HTML iframe
+> - Hardened attachment downloads (`nosniff` + CSP sandbox headers)
+> - SPF, DKIM, and strict DMARC (`p=reject`)
+> - Optional Pro ($5/mo) and Business / Ultimate ($15/mo) add Hide-My-Email aliases (10/50), custom signatures, Scheduled Send (50/100), 15/25 MB attachments, and 1-year retention.
+>
+> Full breakdown (including when you should keep a long-term archival inbox instead): `https://coveset.com/guides/email-retention-and-privacy`
